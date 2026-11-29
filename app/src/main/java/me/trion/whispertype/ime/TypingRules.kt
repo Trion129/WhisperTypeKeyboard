@@ -3,11 +3,29 @@ package me.trion.whispertype.ime
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
 
-enum class FieldVariation { NORMAL, URI, EMAIL, PASSWORD, NUMBER }
+/** RAW: a TYPE_NULL view (Moonlight stream, terminals) that takes key events and has no readable text. */
+enum class FieldVariation { NORMAL, URI, EMAIL, PASSWORD, NUMBER, RAW }
 
 enum class EnterAction { EDITOR_ACTION, NEW_LINE, KEY_EVENT }
 
 object TypingRules {
+    fun fieldVariation(inputType: Int): FieldVariation {
+        val cls = inputType and InputType.TYPE_MASK_CLASS
+        if (cls == InputType.TYPE_NULL) return FieldVariation.RAW
+        if (cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE) {
+            return FieldVariation.NUMBER
+        }
+        return when (inputType and InputType.TYPE_MASK_VARIATION) {
+            InputType.TYPE_TEXT_VARIATION_URI -> FieldVariation.URI
+            InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+            InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS -> FieldVariation.EMAIL
+            InputType.TYPE_TEXT_VARIATION_PASSWORD,
+            InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+            InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD -> FieldVariation.PASSWORD
+            else -> FieldVariation.NORMAL
+        }
+    }
+
     fun shouldAutoPeriod(textBeforeCursor: String, variation: FieldVariation): Boolean {
         if (variation != FieldVariation.NORMAL) return false
         if (textBeforeCursor.isEmpty()) return false

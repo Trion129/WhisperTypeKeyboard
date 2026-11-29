@@ -175,20 +175,7 @@ class KeyboardController(
 
     private fun fieldVariation(): FieldVariation {
         val info = editorInfoProvider() ?: return FieldVariation.NORMAL
-        val cls = info.inputType and InputType.TYPE_MASK_CLASS
-        val varBits = info.inputType and InputType.TYPE_MASK_VARIATION
-        if (cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE) {
-            return FieldVariation.NUMBER
-        }
-        return when (varBits) {
-            InputType.TYPE_TEXT_VARIATION_URI -> FieldVariation.URI
-            InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
-            InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS -> FieldVariation.EMAIL
-            InputType.TYPE_TEXT_VARIATION_PASSWORD,
-            InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
-            InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD -> FieldVariation.PASSWORD
-            else -> FieldVariation.NORMAL
-        }
+        return TypingRules.fieldVariation(info.inputType)
     }
 
     private fun refreshReadyStatus() {

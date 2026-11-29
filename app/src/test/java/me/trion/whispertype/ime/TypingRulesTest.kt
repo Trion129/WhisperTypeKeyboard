@@ -29,6 +29,26 @@ class TypingRulesTest {
     }
 
     @Test
+    fun `no auto caps or period in TYPE_NULL views like Moonlight`() {
+        val raw = TypingRules.fieldVariation(InputType.TYPE_NULL)
+        assertEquals(FieldVariation.RAW, raw)
+        // A TYPE_NULL view never returns text before the cursor.
+        assertFalse(TypingRules.shouldSentenceCap("", raw))
+        assertFalse(TypingRules.shouldAutoPeriod("hello", raw))
+        assertEquals("hello", TypingRules.matchDictationCase("hello", "", raw))
+    }
+
+    @Test
+    fun `field variation from input type`() {
+        assertEquals(FieldVariation.NORMAL, TypingRules.fieldVariation(InputType.TYPE_CLASS_TEXT))
+        assertEquals(FieldVariation.NUMBER, TypingRules.fieldVariation(InputType.TYPE_CLASS_NUMBER))
+        assertEquals(
+            FieldVariation.PASSWORD,
+            TypingRules.fieldVariation(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD),
+        )
+    }
+
+    @Test
     fun `sentence cap at start or after terminator`() {
         assertTrue(TypingRules.shouldSentenceCap("", FieldVariation.NORMAL))
         assertTrue(TypingRules.shouldSentenceCap("   ", FieldVariation.NORMAL))
