@@ -62,4 +62,17 @@ class KeyboardLayoutTest {
         assertEquals(4, KeyboardLayout.symbols.size)
         assertEquals(4, KeyboardLayout.emoji.size)
     }
+
+    @Test
+    fun `symbols layer has angle brackets`() {
+        val labels = KeyboardLayout.symbols.flatten().map { it.label }
+        assertTrue("<" in labels)
+        assertTrue(">" in labels)
+    }
+
+    @Test
+    fun `parentheses long press to angle brackets`() {
+        assertEquals("<", KeyPopupCatalog.popupsFor("(").first())
+        assertEquals(">", KeyPopupCatalog.popupsFor(")").first())
+    }
 }

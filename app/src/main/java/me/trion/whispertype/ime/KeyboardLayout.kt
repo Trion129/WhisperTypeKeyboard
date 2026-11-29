@@ -133,7 +133,7 @@ object KeyboardLayout {
         listOf("£", "€", "¥", "^", "°", "=", "{", "}", "\\").map { symbol(it) },
         listOf(
             KeyDef(KeyType.MODE_123, "?123", weight = 1.4f),
-            *listOf("%", "©", "®", "™", "✓", "[", "]").map { symbol(it) }.toTypedArray(),
+            *listOf("%", "©", "®", "™", "✓", "<", ">", "[", "]").map { symbol(it) }.toTypedArray(),
             KeyDef(KeyType.BACKSPACE, "⌫", weight = 1.4f, icon = true)
         ),
         bottomOther

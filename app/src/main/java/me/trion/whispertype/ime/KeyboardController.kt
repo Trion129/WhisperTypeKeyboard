@@ -690,10 +690,26 @@ class KeyboardController(
             )
         }
 
-        popupContent.measure(
-            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
-            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-        )
+        val unspecified = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        popupContent.measure(unspecified, unspecified)
+
+        // Shrink the cells when the row is wider than the screen, so no
+        // alternate is hidden past the edge (issue #9).
+        val windowWidth = root.width.takeIf { it > 0 } ?: context.resources.displayMetrics.widthPixels
+        val edge = (4 * density).toInt()
+        val count = popupContent.childCount
+        if (count > 0 && popupContent.measuredWidth > windowWidth - edge * 2) {
+            val cellMargin = (3 * density).toInt() * 2
+            val natural = (0 until count).maxOf { popupContent.getChildAt(it).measuredWidth }
+            val fixed = popupContent.paddingLeft + popupContent.paddingRight + cellMargin * count
+            val cell = PopupPlacement.cellWidth(count, natural, fixed, windowWidth - edge * 2)
+            for (i in 0 until count) {
+                val child = popupContent.getChildAt(i) as TextView
+                child.setPadding(0, child.paddingTop, 0, child.paddingBottom)
+                child.layoutParams = (child.layoutParams as LinearLayout.LayoutParams).apply { width = cell }
+            }
+            popupContent.measure(unspecified, unspecified)
+        }
         val pw = popupContent.measuredWidth
         val ph = popupContent.measuredHeight
 
@@ -720,7 +736,7 @@ class KeyboardController(
 
         val anchorLoc = IntArray(2)
         anchor.getLocationInWindow(anchorLoc)
-        val x = anchorLoc[0] + (anchor.width - pw) / 2
+        val x = PopupPlacement.left(anchorLoc[0], anchor.width, pw, windowWidth, edge)
         val y = anchorLoc[1] - ph - gap
         popup.showAtLocation(root, Gravity.NO_GRAVITY, x, y)
 
