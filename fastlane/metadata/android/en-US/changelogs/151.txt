@@ -1,0 +1,4 @@
+1.6.2: Bug fixes.
+- Fix: long-press accents (for example on "a") no longer go past the screen edge.
+- New: < and > keys on the =\< page, and on long press of ( and ).
+- Fix: no automatic capitals or periods in apps with no text field, such as Moonlight.
