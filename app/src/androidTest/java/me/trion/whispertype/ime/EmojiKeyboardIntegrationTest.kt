@@ -209,6 +209,34 @@ class EmojiKeyboardIntegrationTest {
         awaitFieldText("Hi. Ahello", "The key typed a different case than its label showed")
     }
 
+    @Test
+    fun longPressAtSentenceStartShowsUppercaseAccents() {
+        awaitKeyLabel("a", "A", "An empty field did not show auto-capitalized keys")
+
+        val key = waitForObject(
+            By.desc("key-a"),
+            UI_TIMEOUT_MS,
+            "The normal keyboard did not expose the 'a' key",
+        )
+        val bounds = key.visibleBounds
+        val x = bounds.left + bounds.width() / 2
+        val y = bounds.top + bounds.height() / 2
+        executeImeCommand("input motionevent DOWN $x $y")
+
+        waitForObject(
+            By.text("Á"),
+            UI_TIMEOUT_MS,
+            "Long-pressing 'a' at a sentence start did not show the uppercase accent 'Á'",
+        )
+        assertFalse(
+            "The uppercase accent popup still showed a lowercase 'á'",
+            device.hasObject(By.text("á")),
+        )
+
+        executeImeCommand("input motionevent UP $x $y")
+        awaitFieldText("A", "Releasing the long-press committed an unexpected text")
+    }
+
     private fun awaitKeyLabel(key: String, expected: String, failureContext: String) {
         val selector = By.desc("key-$key")
         val deadline = SystemClock.uptimeMillis() + UI_TIMEOUT_MS

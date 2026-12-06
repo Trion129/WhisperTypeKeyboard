@@ -23,6 +23,50 @@ class KeyPopupCatalogTest {
     }
 
     @Test
+    fun `uppercase vowels uppercases their accents`() {
+        assertEquals(
+            listOf("È", "É", "Ê", "Ë", "Ē", "Ė", "Ę"),
+            KeyPopupCatalog.popupsFor("e", uppercase = true)
+        )
+        assertEquals(
+            listOf("Ì", "Í", "Î", "Ï", "Ī", "Į"),
+            KeyPopupCatalog.popupsFor("i", uppercase = true)
+        )
+        assertEquals(
+            listOf("Ò", "Ó", "Ô", "Ö", "Õ", "Ø", "Ō", "Œ"),
+            KeyPopupCatalog.popupsFor("o", uppercase = true)
+        )
+        assertEquals(
+            listOf("Ù", "Ú", "Û", "Ü", "Ū"),
+            KeyPopupCatalog.popupsFor("u", uppercase = true)
+        )
+        assertEquals(listOf("Ÿ"), KeyPopupCatalog.popupsFor("y", uppercase = true))
+    }
+
+    @Test
+    fun `uppercase accented consonants`() {
+        assertEquals(listOf("Ç", "Ć", "Č"), KeyPopupCatalog.popupsFor("c", uppercase = true))
+        assertEquals(listOf("Ñ", "Ń"), KeyPopupCatalog.popupsFor("n", uppercase = true))
+        assertEquals(listOf("Ł"), KeyPopupCatalog.popupsFor("l", uppercase = true))
+        assertEquals(listOf("Ź", "Ż", "Ž"), KeyPopupCatalog.popupsFor("z", uppercase = true))
+    }
+
+    @Test
+    fun `uppercase base key maps the same as lowercase`() {
+        assertEquals(
+            KeyPopupCatalog.popupsFor("a", uppercase = true),
+            KeyPopupCatalog.popupsFor("A", uppercase = true)
+        )
+    }
+
+    @Test
+    fun `symbols digits and space ignore uppercase`() {
+        assertEquals(KeyPopupCatalog.popupsFor("$"), KeyPopupCatalog.popupsFor("$", uppercase = true))
+        assertEquals(KeyPopupCatalog.popupsFor("1"), KeyPopupCatalog.popupsFor("1", uppercase = true))
+        assertEquals(KeyPopupCatalog.popupsFor(" "), KeyPopupCatalog.popupsFor(" ", uppercase = true))
+    }
+
+    @Test
     fun `unknown key is empty`() {
         assertTrue(KeyPopupCatalog.popupsFor("q").isEmpty())
         assertTrue(KeyPopupCatalog.popupsFor("w", uppercase = true).isEmpty())
