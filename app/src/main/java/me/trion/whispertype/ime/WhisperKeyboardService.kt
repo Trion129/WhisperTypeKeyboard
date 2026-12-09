@@ -79,7 +79,9 @@ class WhisperKeyboardService : InputMethodService() {
         // Tap: next keyboard. Long-press: the full picker, like the system globe.
         button.setOnClickListener {
             haptic()
-            if (!switchToNextInputMethod(false)) showImePicker()
+            // InputMethodService.switchToNextInputMethod is API 28+; minSdk is 26.
+            val switched = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && switchToNextInputMethod(false)
+            if (!switched) showImePicker()
         }
         button.setOnLongClickListener {
             haptic()

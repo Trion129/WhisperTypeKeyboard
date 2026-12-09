@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- UseAppTint is ignored on purpose: the IME inflates this layout with the
+     platform LayoutInflater (no AppCompat view inflater), where only
+     android:tint tints an ImageView; app:tint would be silently ignored. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/keyboard_root"
+    tools:ignore="UseAppTint"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:background="@color/keyboard_bg"
