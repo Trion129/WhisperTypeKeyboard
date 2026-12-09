@@ -34,6 +34,7 @@ class AudioRecorder {
      */
     fun start(maxSegmentMs: Long, cacheDirectory: File, vadModel: File? = null, segmented: Boolean = true): Boolean {
         if (isRecording) return true
+        if (!segmented) AudioInjection.take()?.let { return startInjected(it) }
         if (!cacheDirectory.exists() && !cacheDirectory.mkdirs()) return false
 
         val sampleRate = SAMPLE_RATE
@@ -123,6 +124,48 @@ class AudioRecorder {
                 }
             }
         }, "WhisperType-AudioRecorder").also { it.start() }
+        return true
+    }
+
+    /**
+     * Debug test path: plays [clip] into [onPcm] in 100 ms pieces at real-time
+     * pace, then silence until stopped, exactly as the microphone loop would.
+     */
+    private fun startInjected(clip: File): Boolean {
+        val samples = try {
+            WavReader.read(clip).samples
+        } catch (e: Exception) {
+            Log.e(TAG, "Injected clip unreadable: ${clip.path}", e)
+            return false
+        }
+        Log.i(TAG, "Injecting ${samples.size * 1000L / SAMPLE_RATE} ms clip instead of the microphone")
+        discardCapture = false
+        handoff = null
+        isRecording = true
+        val totalBytes = AtomicLong()
+        recordingThread = Thread({
+            val chunk = SAMPLE_RATE / 10
+            val buffer = ByteArray(chunk * 2)
+            var offset = 0
+            while (isRecording) {
+                for (i in 0 until chunk) {
+                    val v = samples.getOrElse(offset + i) { 0f }.coerceIn(-1f, 1f)
+                    val s = (v * 32767f).toInt()
+                    buffer[i * 2] = s.toByte()
+                    buffer[i * 2 + 1] = (s shr 8).toByte()
+                }
+                offset += chunk
+                if (!discardCapture) {
+                    onPcm?.invoke(buffer, buffer.size)
+                    onBytes?.invoke(totalBytes.addAndGet(buffer.size.toLong()))
+                }
+                try {
+                    Thread.sleep(100)
+                } catch (_: InterruptedException) {
+                    break
+                }
+            }
+        }, "WhisperType-InjectedAudio").also { it.start() }
         return true
     }
 
