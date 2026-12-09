@@ -226,4 +226,18 @@ class ModelDownloaderTest {
         }
         return file
     }
+
+    @Test
+    fun `lookups of an installed model need no legacy migration`() {
+        val models = temp.newFolder("models-migration")
+        val id = ModelCatalog.DEFAULT_ID
+        assertFalse(ModelDownloader.needsLegacyCatalogMigration(models, id))
+
+        File(models, id).mkdirs()
+        assertTrue(ModelDownloader.needsLegacyCatalogMigration(models, id))
+
+        File(models, "downloaded-$id").mkdirs()
+        assertFalse(ModelDownloader.needsLegacyCatalogMigration(models, id))
+        assertFalse(ModelDownloader.needsLegacyCatalogMigration(models, ModelCatalog.IMPORT_ID))
+    }
 }
