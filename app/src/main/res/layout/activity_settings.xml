@@ -163,6 +163,14 @@
             android:textColor="@color/on_surface" />
 
         <androidx.appcompat.widget.SwitchCompat
+            android:id="@+id/switch_autofill"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingVertical="8dp"
+            android:text="@string/pref_autofill"
+            android:textColor="@color/on_surface" />
+
+        <androidx.appcompat.widget.SwitchCompat
             android:id="@+id/switch_double_space"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
