@@ -38,9 +38,19 @@ class WhisperKeyboardService : InputMethodService() {
         super.onCreate()
         prefs = Prefs(this)
         clipboardStore = ClipboardStore(File(filesDir, "clipboard.json"))
+        deleteOrphanedRecordings()
         clipboard = getSystemService(CLIPBOARD_SERVICE) as? ClipboardManager
         clipboard?.addPrimaryClipChangedListener(clipListener)
         capturePrimaryClip()
+    }
+
+    /**
+     * Recorded segments are deleted after transcription, but a crash or kill
+     * mid-transcription leaves them in the cache; nothing records at this point.
+     */
+    private fun deleteOrphanedRecordings() {
+        cacheDir.listFiles { f -> f.name.startsWith("whisper_segment_") && f.name.endsWith(".wav") }
+            ?.forEach { it.delete() }
     }
 
     override fun onCreateInputView(): View {
