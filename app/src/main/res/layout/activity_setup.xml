@@ -27,14 +27,14 @@
             android:layout_marginTop="4dp"
             android:layout_marginBottom="24dp"
             android:text="@string/setup_subtitle"
-            android:textColor="@color/key_text_secondary"
+            android:textColor="@color/on_surface_secondary"
             android:textSize="15sp" />
 
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="12dp"
-            app:cardBackgroundColor="@color/status_bar_bg"
+            app:cardBackgroundColor="@color/surface_card"
             app:cardCornerRadius="12dp">
 
             <LinearLayout
@@ -57,7 +57,7 @@
                     android:layout_marginTop="4dp"
                     android:layout_marginBottom="12dp"
                     android:text="@string/step_enable_desc"
-                    android:textColor="@color/key_text_secondary" />
+                    android:textColor="@color/on_surface_secondary" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_enable_ime"
@@ -71,7 +71,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="12dp"
-            app:cardBackgroundColor="@color/status_bar_bg"
+            app:cardBackgroundColor="@color/surface_card"
             app:cardCornerRadius="12dp">
 
             <LinearLayout
@@ -94,7 +94,7 @@
                     android:layout_marginTop="4dp"
                     android:layout_marginBottom="12dp"
                     android:text="@string/step_select_desc"
-                    android:textColor="@color/key_text_secondary" />
+                    android:textColor="@color/on_surface_secondary" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_select_ime"
@@ -109,7 +109,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="12dp"
-            app:cardBackgroundColor="@color/status_bar_bg"
+            app:cardBackgroundColor="@color/surface_card"
             app:cardCornerRadius="12dp">
 
             <LinearLayout
@@ -132,7 +132,7 @@
                     android:layout_marginTop="4dp"
                     android:layout_marginBottom="12dp"
                     android:text="@string/step_mic_desc"
-                    android:textColor="@color/key_text_secondary" />
+                    android:textColor="@color/on_surface_secondary" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_mic"
@@ -147,7 +147,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="24dp"
-            app:cardBackgroundColor="@color/status_bar_bg"
+            app:cardBackgroundColor="@color/surface_card"
             app:cardCornerRadius="12dp">
 
             <LinearLayout
@@ -170,7 +170,7 @@
                     android:layout_marginTop="4dp"
                     android:layout_marginBottom="12dp"
                     android:text="@string/step_api_desc"
-                    android:textColor="@color/key_text_secondary" />
+                    android:textColor="@color/on_surface_secondary" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_settings"
@@ -193,12 +193,12 @@
             android:id="@+id/test_input"
             android:layout_width="match_parent"
             android:layout_height="120dp"
-            android:background="@color/status_bar_bg"
+            android:background="@color/surface_card"
             android:gravity="top|start"
             android:hint="@string/hint_test"
             android:inputType="textMultiLine|textCapSentences"
             android:padding="12dp"
             android:textColor="@color/on_surface"
-            android:textColorHint="@color/key_text_secondary" />
+            android:textColorHint="@color/on_surface_secondary" />
     </LinearLayout>
 </ScrollView>

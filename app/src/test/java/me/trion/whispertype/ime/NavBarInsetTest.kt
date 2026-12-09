@@ -38,4 +38,20 @@ class NavBarInsetTest {
     fun `negative insets are treated as zero`() {
         assertEquals(0, NavBarInset.effectiveBottomInset(-12, -4))
     }
+
+    @Test
+    fun placeholderZeroWhileNavBarVisibleKeepsThePreviousInset() {
+        assertEquals(84, NavBarInset.resolveBottomInset(0, 0, navigationBarVisible = true, previousInsetPx = 84))
+    }
+
+    @Test
+    fun realInsetsReplaceThePreviousOne() {
+        assertEquals(84, NavBarInset.resolveBottomInset(63, 84, navigationBarVisible = true, previousInsetPx = 0))
+        assertEquals(126, NavBarInset.resolveBottomInset(126, 0, navigationBarVisible = true, previousInsetPx = 84))
+    }
+
+    @Test
+    fun hiddenNavBarStillDropsToZero() {
+        assertEquals(0, NavBarInset.resolveBottomInset(0, 0, navigationBarVisible = false, previousInsetPx = 84))
+    }
 }

@@ -5,36 +5,35 @@
     android:layout_height="wrap_content"
     android:background="@color/keyboard_bg"
     android:orientation="vertical"
-    android:paddingBottom="6dp"
-    android:paddingTop="4dp">
+    android:paddingBottom="4dp"
+    android:paddingTop="2dp">
 
+    <!-- Toolbar: borderless like the iOS predictive bar. -->
     <LinearLayout
         android:id="@+id/status_bar"
         android:layout_width="match_parent"
-        android:layout_height="36dp"
-        android:layout_marginBottom="4dp"
-        android:layout_marginHorizontal="6dp"
-        android:background="@color/status_bar_bg"
+        android:layout_height="40dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingHorizontal="6dp">
+        android:paddingHorizontal="4dp">
 
-        <TextView
+        <ImageView
             android:id="@+id/btn_clipboard"
-            android:layout_width="32dp"
-            android:layout_height="32dp"
-            android:background="@android:color/transparent"
-            android:gravity="center"
-            android:text="📋"
-            android:textSize="16sp" />
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/cd_clipboard"
+            android:padding="10dp"
+            android:src="@drawable/ic_clipboard"
+            android:tint="@color/key_text_secondary" />
 
-        <TextView
+        <ImageView
             android:id="@+id/incognito_glyph"
-            android:layout_width="20dp"
-            android:layout_height="32dp"
-            android:gravity="center"
-            android:text="🔒"
-            android:textSize="12sp"
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:contentDescription="@string/cd_incognito"
+            android:src="@drawable/ic_lock"
+            android:tint="@color/key_text_secondary"
             android:visibility="gone" />
 
         <LinearLayout
@@ -51,30 +50,33 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:ellipsize="end"
+            android:gravity="center"
             android:maxLines="1"
             android:text="@string/status_ready"
             android:textColor="@color/key_text_secondary"
-            android:textSize="13sp"
+            android:textSize="14sp"
             android:visibility="gone" />
 
-        <TextView
-            android:id="@+id/btn_emoji_strip"
-            android:layout_width="32dp"
-            android:layout_height="32dp"
-            android:background="@android:color/transparent"
-            android:gravity="center"
-            android:text="😀"
-            android:textSize="16sp" />
+        <ImageView
+            android:id="@+id/btn_split"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/cd_split"
+            android:padding="9dp"
+            android:src="@drawable/ic_split"
+            android:tint="@color/key_text_secondary"
+            android:visibility="gone" />
 
-        <TextView
+        <ImageView
             android:id="@+id/btn_settings"
-            android:layout_width="32dp"
-            android:layout_height="32dp"
-            android:background="@android:color/transparent"
-            android:gravity="center"
-            android:text="⚙"
-            android:textColor="@color/key_text_secondary"
-            android:textSize="16sp" />
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/cd_settings"
+            android:padding="10dp"
+            android:src="@drawable/ic_settings"
+            android:tint="@color/key_text_secondary" />
     </LinearLayout>
 
     <LinearLayout
@@ -96,40 +98,58 @@
     <LinearLayout
         android:id="@+id/row0"
         android:layout_width="match_parent"
-        android:layout_height="48dp"
-        android:layout_marginBottom="6dp"
+        android:layout_height="@dimen/key_row_height"
         android:orientation="horizontal"
-        android:paddingHorizontal="3dp"
         android:visibility="gone" />
-
     <LinearLayout
         android:id="@+id/row1"
         android:layout_width="match_parent"
-        android:layout_height="48dp"
-        android:layout_marginBottom="6dp"
-        android:orientation="horizontal"
-        android:paddingHorizontal="3dp" />
-
+        android:layout_height="@dimen/key_row_height"
+        android:orientation="horizontal" />
     <LinearLayout
         android:id="@+id/row2"
         android:layout_width="match_parent"
-        android:layout_height="48dp"
-        android:layout_marginBottom="6dp"
-        android:orientation="horizontal"
-        android:paddingHorizontal="3dp" />
-
+        android:layout_height="@dimen/key_row_height"
+        android:orientation="horizontal" />
     <LinearLayout
         android:id="@+id/row3"
         android:layout_width="match_parent"
-        android:layout_height="48dp"
-        android:layout_marginBottom="6dp"
-        android:orientation="horizontal"
-        android:paddingHorizontal="3dp" />
-
+        android:layout_height="@dimen/key_row_height"
+        android:orientation="horizontal" />
     <LinearLayout
         android:id="@+id/row4"
         android:layout_width="match_parent"
-        android:layout_height="48dp"
-        android:orientation="horizontal"
-        android:paddingHorizontal="3dp" />
+        android:layout_height="@dimen/key_row_height"
+        android:orientation="horizontal" />
+
+    <!-- iOS-style strip under the keys: keyboard switcher bottom-left (only when
+         Android hands that button to us), dictation mic bottom-right. -->
+    <FrameLayout
+        android:id="@+id/bottom_bar"
+        android:layout_width="match_parent"
+        android:layout_height="46dp"
+        android:paddingHorizontal="14dp">
+
+        <ImageView
+            android:id="@+id/btn_ime_switch"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:layout_gravity="start|center_vertical"
+            android:background="@drawable/bottom_bar_button"
+            android:contentDescription="@string/cd_switch_keyboard"
+            android:padding="10dp"
+            android:src="@drawable/ic_globe"
+            android:tint="@color/key_text"
+            android:visibility="gone" />
+
+        <ImageView
+            android:id="@+id/btn_mic"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:layout_gravity="end|center_vertical"
+            android:background="@drawable/bottom_bar_button"
+            android:contentDescription="key-mic"
+            android:padding="10dp"
+            android:src="@drawable/ic_mic" />
+    </FrameLayout>
 </LinearLayout>

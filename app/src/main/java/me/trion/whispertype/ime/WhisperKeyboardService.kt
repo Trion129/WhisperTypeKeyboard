@@ -3,14 +3,21 @@ package me.trion.whispertype.ime
 import android.Manifest
 import android.content.ClipDescription
 import android.content.ClipboardManager
+import android.content.Context
+import android.content.res.Configuration
 import android.content.pm.PackageManager
 import android.inputmethodservice.InputMethodService
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.view.ContextThemeWrapper
+import android.view.LayoutInflater
 import android.view.View
+import android.view.WindowInsets
+import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -41,13 +48,63 @@ class WhisperKeyboardService : InputMethodService() {
         clipboard = getSystemService(CLIPBOARD_SERVICE) as? ClipboardManager
         clipboard?.addPrimaryClipChangedListener(clipListener)
         capturePrimaryClip()
+        hideSystemImeBar()
     }
 
+    /** Android asked us to draw our own keyboard-switch button (API 36+). */
+    private var switcherRequested = false
+    private var switcherButton: View? = null
+
+    /**
+     * Android 16+: hide the strip the system draws under the keyboard (the
+     * dismiss arrow and keyboard-switch globe) so the keyboard owns that space,
+     * like the globe / mic row on iOS. The system then tells us, through
+     * [onCustomImeSwitcherButtonRequestedVisible], when to show our own globe.
+     * Older versions keep the system strip.
+     */
+    private fun hideSystemImeBar() {
+        if (Build.VERSION.SDK_INT < 36) return
+        window?.window?.insetsController?.hide(WindowInsets.Type.captionBar())
+    }
+
+    override fun onCustomImeSwitcherButtonRequestedVisible(visible: Boolean) {
+        switcherRequested = visible
+        switcherButton?.visibility = if (visible) View.VISIBLE else View.GONE
+    }
+
+    private fun bindImeSwitcher(root: View) {
+        val button = root.findViewById<View>(R.id.btn_ime_switch)
+        switcherButton = button
+        button.visibility = if (switcherRequested) View.VISIBLE else View.GONE
+        // Tap: next keyboard. Long-press: the full picker, like the system globe.
+        button.setOnClickListener {
+            haptic()
+            if (!switchToNextInputMethod(false)) showImePicker()
+        }
+        button.setOnLongClickListener {
+            haptic()
+            showImePicker()
+            true
+        }
+    }
+
+    private fun showImePicker() {
+        getSystemService(InputMethodManager::class.java)?.showInputMethodPicker()
+    }
+
+    /** The night flag the current keyboard view was drawn with. */
+    private var builtNight: Boolean? = null
+
     override fun onCreateInputView(): View {
-        val root = layoutInflater.inflate(R.layout.keyboard_view, null)
+        // A view rebuilt after a fold/unfold or theme change replaces the old one.
+        controller?.destroy()
+        val themed = keyboardContext()
+        builtNight = isNight(themed)
+        val root = LayoutInflater.from(themed).inflate(R.layout.keyboard_view, null)
         applyNavBarInset(root)
+        bindImeSwitcher(root)
         controller = KeyboardController(
-            context = this,
+            context = themed,
             root = root,
             scope = serviceScope,
             inputConnectionProvider = { currentInputConnection },
@@ -61,24 +118,68 @@ class WhisperKeyboardService : InputMethodService() {
 
     private fun applyNavBarInset(root: View) {
         val baseBottom = root.paddingBottom
+        // Lay out the first frame with the real bottom inset already applied.
+        // Otherwise the view is laid out without it and every key jumps up
+        // ~32 dp once the real inset arrives.
+        var applied = initialBottomInset()
+        root.setPadding(root.paddingLeft, root.paddingTop, root.paddingRight, NavBarInset.bottomPadding(baseBottom, applied))
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
-            val navigation = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
-            val gestures = insets.getInsets(WindowInsetsCompat.Type.systemGestures()).bottom
-            val bottomInset = NavBarInset.effectiveBottomInset(navigation, gestures)
-            v.setPadding(
-                v.paddingLeft,
-                v.paddingTop,
-                v.paddingRight,
-                NavBarInset.bottomPadding(baseBottom, bottomInset)
+            applied = NavBarInset.resolveBottomInset(
+                navigationBarInsetPx = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom,
+                systemGestureInsetPx = insets.getInsets(WindowInsetsCompat.Type.systemGestures()).bottom,
+                navigationBarVisible = insets.isVisible(WindowInsetsCompat.Type.navigationBars()),
+                previousInsetPx = applied,
             )
+            v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, NavBarInset.bottomPadding(baseBottom, applied))
             insets
         }
         ViewCompat.requestApplyInsets(root)
     }
 
+    /** The bottom inset Android already knows for this window (API 30+), before any dispatch. */
+    private fun initialBottomInset(): Int {
+        if (Build.VERSION.SDK_INT < 30) return 0
+        val insets = getSystemService(WindowManager::class.java)?.currentWindowMetrics?.windowInsets ?: return 0
+        return NavBarInset.effectiveBottomInset(
+            insets.getInsets(WindowInsets.Type.navigationBars()).bottom,
+            insets.getInsets(WindowInsets.Type.systemGestures()).bottom,
+        )
+    }
+
     override fun onEvaluateFullscreenMode(): Boolean = false
 
+    /**
+     * The service context, wrapped so the keyboard resolves its light or dark
+     * colours from the Keyboard theme setting instead of only the system one.
+     */
+    private fun keyboardContext(): Context {
+        val night = when (prefs?.keyboardTheme) {
+            Prefs.THEME_LIGHT -> Configuration.UI_MODE_NIGHT_NO
+            Prefs.THEME_DARK -> Configuration.UI_MODE_NIGHT_YES
+            else -> resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        }
+        val override = Configuration().apply {
+            uiMode = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or night
+        }
+        return ContextThemeWrapper(this, R.style.Theme_WhisperType_Keyboard).apply {
+            applyOverrideConfiguration(override)
+        }
+    }
+
+    private fun isNight(context: Context): Boolean =
+        context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
+            Configuration.UI_MODE_NIGHT_YES
+
+    override fun onWindowShown() {
+        super.onWindowShown()
+        hideSystemImeBar()
+    }
+
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
+        // The theme setting or the system dark mode changed since the view was drawn.
+        if (builtNight != null && builtNight != isNight(keyboardContext())) {
+            setInputView(onCreateInputView())
+        }
         super.onStartInputView(info, restarting)
         capturePrimaryClip()
         controller?.onStartInput()

@@ -1,19 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="keyboard_bg">#FF1C1C1E</color>
-    <color name="key_bg">#FF3A3A3C</color>
-    <color name="key_bg_pressed">#FF5A5A5C</color>
-    <color name="key_bg_special">#FF2C2C2E</color>
-    <color name="key_bg_action">#FF0A84FF</color>
-    <color name="key_bg_mic">#FF30D158</color>
-    <color name="key_bg_mic_active">#FFFF453A</color>
-    <color name="key_text">#FFFFFFFF</color>
-    <color name="key_text_secondary">#FFAEAEB2</color>
-    <color name="status_bar_bg">#FF2C2C2E</color>
-    <color name="status_warn">#FFFFD60A</color>
-    <color name="suggestion_chip">#FF3A3A3C</color>
+    <!-- Keyboard, light. Dark values live in values-night/colors.xml and are
+         picked by the system theme or the Keyboard theme setting. -->
+    <color name="keyboard_bg">#FFD1D3D9</color>
+    <color name="key_bg">#FFFFFFFF</color>
+    <color name="key_bg_pressed">#FFD3D6DC</color>
+    <color name="key_bg_special">#FFACB1BA</color>
+    <color name="key_bg_special_pressed">#FFFFFFFF</color>
+    <color name="key_shadow">#FF898A8D</color>
+    <color name="key_bg_action">#FF007AFF</color>
+    <color name="key_bg_action_pressed">#FF0062CC</color>
+    <color name="key_text_on_action">#FFFFFFFF</color>
+    <color name="key_bg_mic_active">#FFFF3B30</color>
+    <color name="key_text">#FF000000</color>
+    <color name="key_text_secondary">#FF6D6D72</color>
+    <color name="suggestion_divider">#FFB3B7BE</color>
+    <color name="popup_bg">#FFFFFFFF</color>
+    <color name="popup_highlight">#FF007AFF</color>
+    <color name="status_warn">#FFB25000</color>
+    <color name="key_ripple">#33000000</color>
 
+    <!-- App screens (settings, setup): always dark, independent of the keyboard theme. -->
     <color name="accent">#FF0A84FF</color>
     <color name="surface">#FF121212</color>
     <color name="on_surface">#FFFFFFFF</color>
+    <color name="on_surface_secondary">#FFAEAEB2</color>
+    <color name="surface_card">#FF2C2C2E</color>
 </resources>
