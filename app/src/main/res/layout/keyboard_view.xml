@@ -45,6 +45,28 @@
             android:gravity="center"
             android:orientation="horizontal" />
 
+        <!-- Password-manager autofill chips (Android 11+ inline suggestions).
+             Each chip is a surface rendered by the autofill service. -->
+        <HorizontalScrollView
+            android:id="@+id/autofill_scroll"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:fillViewport="true"
+            android:scrollbars="none"
+            android:visibility="gone">
+
+            <!-- Fills the strip when the chips are narrower, so they sit centered;
+                 scrolls when they are wider. -->
+            <LinearLayout
+                android:id="@+id/autofill_row"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:baselineAligned="false"
+                android:gravity="center"
+                android:orientation="horizontal" />
+        </HorizontalScrollView>
+
         <TextView
             android:id="@+id/status_text"
             android:layout_width="0dp"

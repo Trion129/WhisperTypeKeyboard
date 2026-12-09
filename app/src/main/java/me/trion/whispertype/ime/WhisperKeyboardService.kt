@@ -9,6 +9,11 @@ import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.os.Bundle
+import android.util.Size
+import android.view.inputmethod.InlineSuggestionsRequest
+import android.view.inputmethod.InlineSuggestionsResponse
+import androidx.annotation.RequiresApi
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import androidx.core.content.ContextCompat
@@ -41,6 +46,53 @@ class WhisperKeyboardService : InputMethodService() {
         clipboard = getSystemService(CLIPBOARD_SERVICE) as? ClipboardManager
         clipboard?.addPrimaryClipChangedListener(clipListener)
         capturePrimaryClip()
+    }
+
+    /** Bumped per autofill response; chips inflated for an older one are dropped. */
+    private var autofillResponse = 0
+
+    /**
+     * Android 11+: the autofill service (e.g. Bitwarden) asks how to show its
+     * suggestions; answer with chips that fit our strip, unless turned off.
+     */
+    @RequiresApi(Build.VERSION_CODES.R)
+    override fun onCreateInlineSuggestionsRequest(uiExtras: Bundle): InlineSuggestionsRequest? {
+        if (prefs?.autofillSuggestions == false) return null
+        return try {
+            AutofillChips.request(this)
+        } catch (e: Exception) {
+            android.util.Log.w("WhisperType", "Inline autofill request failed", e)
+            null
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.R)
+    override fun onInlineSuggestionsResponse(response: InlineSuggestionsResponse): Boolean {
+        val ctl = controller ?: return false
+        val request = ++autofillResponse
+        // Pinned suggestions (e.g. "open vault") go last.
+        val suggestions = response.inlineSuggestions.sortedBy { if (it.info.isPinned) 1 else 0 }
+        if (suggestions.isEmpty()) {
+            ctl.showAutofillChips(emptyList())
+            return true
+        }
+        val height = (AutofillChips.CHIP_HEIGHT_DP * resources.displayMetrics.density).toInt()
+        val chips = arrayOfNulls<View>(suggestions.size)
+        var pending = suggestions.size
+        suggestions.forEachIndexed { i, suggestion ->
+            val done = { view: View? ->
+                chips[i] = view
+                pending--
+                if (pending == 0 && request == autofillResponse) controller?.showAutofillChips(chips.filterNotNull())
+            }
+            try {
+                suggestion.inflate(this, Size(android.view.ViewGroup.LayoutParams.WRAP_CONTENT, height), mainExecutor) { done(it) }
+            } catch (e: Exception) {
+                android.util.Log.w("WhisperType", "Inline suggestion inflate failed", e)
+                done(null)
+            }
+        }
+        return true
     }
 
     override fun onCreateInputView(): View {
