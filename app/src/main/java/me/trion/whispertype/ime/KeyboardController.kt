@@ -126,6 +126,9 @@ class KeyboardController(
 
     fun onStartInput() {
         autoCapCancelled = false
+        // A field can turn into a password field in place (restartInput): never
+        // keep dictating into one.
+        if (isListening && isPasswordField()) cancelCurrentRecording()
         if (!isListening && !isTranscribing) {
             refreshReadyStatus()
         }
@@ -165,6 +168,37 @@ class KeyboardController(
 
     fun onClipboardChanged() {
         if (panel == Panel.CLIPBOARD) showClipboardPanel()
+    }
+
+    /** Identity of the focused field: dictation results are only typed into the field they were spoken for. */
+    private fun currentFieldKey(): String? = editorInfoProvider()?.let {
+        "${it.packageName}|${it.fieldId}|${it.fieldName}|${it.inputType}"
+    }
+
+    /** The field a dictation was started in; null when none is running. */
+    private var dictationField: String? = null
+
+    /**
+     * True when the user has moved to another field (or app) since the
+     * dictation started: its text must not be typed there.
+     */
+    private fun dictationFieldChanged(): Boolean {
+        val target = dictationField ?: return false
+        if (currentFieldKey() == target) return false
+        setStatus(context.getString(R.string.status_dictation_dropped), warning = false, showStatus = true)
+        return true
+    }
+
+    private fun isPasswordField(): Boolean {
+        val type = editorInfoProvider()?.inputType ?: return false
+        val variation = type and InputType.TYPE_MASK_VARIATION
+        return when (type and InputType.TYPE_MASK_CLASS) {
+            InputType.TYPE_CLASS_TEXT -> variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+                variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
+                variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
+            InputType.TYPE_CLASS_NUMBER -> variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            else -> false
+        }
     }
 
     private fun isPrivate(): Boolean {
@@ -817,6 +851,7 @@ class KeyboardController(
             return
         }
         isListening = true
+        dictationField = currentFieldKey()
         micButton?.isSelected = true
         setStatus(context.getString(R.string.status_listening), warning = false, showStatus = true)
         performHaptic()
@@ -858,7 +893,8 @@ class KeyboardController(
                 isTranscribing = false
                 when {
                     text.isNotEmpty() -> {
-                        commitDictation(text)
+                        // Dropped (field changed): keep the notice instead of "Ready".
+                        if (!commitDictation(text)) return@withContext
                         if (failure != null) {
                             setStatus(
                                 context.getString(R.string.status_partial_transcription, failure),
@@ -890,10 +926,15 @@ class KeyboardController(
         transcribeJob = null
     }
 
-    private fun commitDictation(text: String) {
-        val ic = inputConnectionProvider() ?: return
+    /** Types the transcript into the dictation's field; false when it was dropped. */
+    private fun commitDictation(text: String): Boolean {
+        if (dictationFieldChanged()) {
+            dictationField = null
+            return false
+        }
+        val ic = inputConnectionProvider() ?: return true
         var out = text.trim()
-        if (out.isEmpty()) return
+        if (out.isEmpty()) return true
 
         val textBefore = ic.getTextBeforeCursor(64, 0)?.toString().orEmpty()
         if (prefs.sentenceCaps) {
@@ -911,6 +952,7 @@ class KeyboardController(
             out.split(Regex("\\W+")).forEach { unigramStore.learn(it) }
         }
         performHaptic()
+        return true
     }
 
     private fun setStatus(text: String, warning: Boolean, showStatus: Boolean) {
