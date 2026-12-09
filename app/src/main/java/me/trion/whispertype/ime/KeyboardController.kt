@@ -167,11 +167,23 @@ class KeyboardController(
         if (panel == Panel.CLIPBOARD) showClipboardPanel()
     }
 
+    /**
+     * Private: incognito, a field that opts out of personalized learning
+     * (e.g. a browser's private tab), or any password field.
+     */
     private fun isPrivate(): Boolean {
         if (prefs.incognito) return true
-        val flags = editorInfoProvider()?.imeOptions ?: 0
-        return flags and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0
+        val info = editorInfoProvider() ?: return false
+        if (info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0) return true
+        return TypingRules.isPasswordField(info.inputType)
     }
+
+    /** Suggestions are off in password fields and fields that ask for none. */
+    private fun suggestionsAllowed(): Boolean =
+        TypingRules.suggestionsAllowed(editorInfoProvider()?.inputType ?: 0)
+
+    /** Words are learned only outside private and no-suggestion fields. */
+    private fun mayLearn(): Boolean = !isPrivate() && suggestionsAllowed()
 
     private fun fieldVariation(): FieldVariation {
         val info = editorInfoProvider() ?: return FieldVariation.NORMAL
@@ -907,7 +919,7 @@ class KeyboardController(
             }
         }
         ic.commitText(out, 1)
-        if (!isPrivate()) {
+        if (mayLearn()) {
             out.split(Regex("\\W+")).forEach { unigramStore.learn(it) }
         }
         performHaptic()
@@ -947,6 +959,12 @@ class KeyboardController(
     private fun refreshSuggestions() {
         if (isListening || isTranscribing) return
         suggestionRow.removeAllViews()
+        if (!suggestionsAllowed()) {
+            // Never read or echo the text of a password / no-suggestions field.
+            lastSuggestions = emptyList()
+            incognitoGlyph.visibility = if (isPrivate()) View.VISIBLE else View.GONE
+            return
+        }
         val before = inputConnectionProvider()?.getTextBeforeCursor(CURRENT_WORD_CONTEXT_LENGTH, 0)?.toString().orEmpty()
         val prefix = currentWord(before)
         val words = engine().suggest(prefix, unigramStore.snapshot(), 3)
@@ -985,7 +1003,7 @@ class KeyboardController(
                 )
                 if (prefix.isNotEmpty()) ic.deleteSurroundingText(prefix.length, 0)
                 ic.commitText(item.text, 1)
-                if (!isPrivate()) unigramStore.learn(item.text)
+                if (mayLearn()) unigramStore.learn(item.text)
             }
             is SuggestionItem.Emoji -> {
                 val replacement = item.candidate.replacement
@@ -998,7 +1016,7 @@ class KeyboardController(
     }
 
     private fun learnCurrentWord() {
-        if (isPrivate()) return
+        if (!mayLearn()) return
         val before = inputConnectionProvider()?.getTextBeforeCursor(CURRENT_WORD_CONTEXT_LENGTH, 0)?.toString().orEmpty()
         val word = currentWord(before)
         if (word.length >= 2) unigramStore.learn(word)
