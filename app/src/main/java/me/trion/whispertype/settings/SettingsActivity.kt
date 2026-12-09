@@ -106,6 +106,37 @@ class SettingsActivity : AppCompatActivity() {
             isChecked = prefs.incognito
             setOnCheckedChangeListener { _, checked -> prefs.incognito = checked }
         }
+        val clipboardValues = Prefs.CLIPBOARD_OPTIONS
+        fun clipboardStore() = me.trion.whispertype.ime.ClipboardStore(java.io.File(filesDir, "clipboard.json"))
+        findViewById<Spinner>(R.id.clipboard_history).apply {
+            adapter = ArrayAdapter(
+                this@SettingsActivity,
+                android.R.layout.simple_spinner_dropdown_item,
+                resources.getStringArray(R.array.clipboard_history_options),
+            )
+            setSelection(clipboardValues.indexOf(prefs.clipboardHistory))
+            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(parent: AdapterView<*>?, view: android.view.View?, position: Int, id: Long) {
+                    val value = clipboardValues[position]
+                    if (value == prefs.clipboardHistory) return
+                    prefs.clipboardHistory = value
+                    // Turning history off also deletes what was kept.
+                    if (value == Prefs.CLIPBOARD_OFF) clipboardStore().clear()
+                }
+
+                override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+            }
+        }
+        findViewById<Button>(R.id.btn_clear_clipboard).setOnClickListener {
+            androidx.appcompat.app.AlertDialog.Builder(this)
+                .setMessage(R.string.confirm_clear_clipboard)
+                .setPositiveButton(android.R.string.ok) { _, _ ->
+                    clipboardStore().clear()
+                    Toast.makeText(this, R.string.cleared_clipboard, Toast.LENGTH_SHORT).show()
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+        }
         findViewById<androidx.appcompat.widget.SwitchCompat>(R.id.switch_double_space).apply {
             isChecked = prefs.doubleSpacePeriod
             setOnCheckedChangeListener { _, checked -> prefs.doubleSpacePeriod = checked }

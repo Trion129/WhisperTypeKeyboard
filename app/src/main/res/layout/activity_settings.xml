@@ -162,6 +162,27 @@
             android:text="@string/pref_incognito"
             android:textColor="@color/on_surface" />
 
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/pref_clipboard_history"
+            android:textColor="@color/on_surface"
+            android:textSize="14sp" />
+
+        <Spinner
+            android:id="@+id/clipboard_history"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="4dp" />
+
+        <Button
+            android:id="@+id/btn_clear_clipboard"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:text="@string/btn_clear_clipboard" />
+
         <androidx.appcompat.widget.SwitchCompat
             android:id="@+id/switch_double_space"
             android:layout_width="match_parent"
