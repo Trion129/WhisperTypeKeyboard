@@ -70,4 +70,12 @@
     <string name="cursor_right">⟩</string>
     <string name="cursor_word_right">word ⟩</string>
 
+    <string name="pref_haptic_level">Vibration strength: %1$s</string>
+    <string-array name="haptic_levels">
+        <item>Light</item>
+        <item>Soft</item>
+        <item>Medium</item>
+        <item>Strong</item>
+        <item>Max</item>
+    </string-array>
 </resources>

@@ -6,9 +6,6 @@ import android.content.ClipboardManager
 import android.content.pm.PackageManager
 import android.inputmethodservice.InputMethodService
 import android.os.Build
-import android.os.VibrationEffect
-import android.os.Vibrator
-import android.os.VibratorManager
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import androidx.core.content.ContextCompat
@@ -133,27 +130,12 @@ class WhisperKeyboardService : InputMethodService() {
             PackageManager.PERMISSION_GRANTED
     }
 
+    /** Vibrator and effects are resolved once; every keypress vibrates. */
+    private val keyHaptics by lazy { KeyHaptics(this) }
+
     private fun haptic() {
-        if (prefs?.haptic != true) return
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val manager = getSystemService(VibratorManager::class.java)
-                manager?.defaultVibrator?.vibrate(
-                    VibrationEffect.createOneShot(12, VibrationEffect.DEFAULT_AMPLITUDE)
-                )
-            } else {
-                @Suppress("DEPRECATION")
-                val vibrator = getSystemService(VIBRATOR_SERVICE) as? Vibrator
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    vibrator?.vibrate(
-                        VibrationEffect.createOneShot(12, VibrationEffect.DEFAULT_AMPLITUDE)
-                    )
-                } else {
-                    @Suppress("DEPRECATION")
-                    vibrator?.vibrate(12)
-                }
-            }
-        } catch (_: Exception) {
-        }
+        val p = prefs ?: return
+        if (!p.haptic) return
+        keyHaptics.play(p.hapticLevel)
     }
 }
