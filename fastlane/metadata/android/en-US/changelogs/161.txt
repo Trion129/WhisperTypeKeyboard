@@ -1,0 +1,2 @@
+1.6.3: Bug fixes.
+- Fix: long-press accents now appear and type in uppercase when Shift, Caps Lock, or auto-capitalization is active.
