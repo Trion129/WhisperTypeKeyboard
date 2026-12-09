@@ -73,6 +73,19 @@ class ModelCatalogTest {
         artifacts.map { it.path }.containsAll(layout.requiredPaths)
 
     @Test
+    fun `nemotron live entry pins every artifact of a streaming transducer`() {
+        val spec = ModelCatalog.byId(ModelCatalog.NEMOTRON_STREAMING_ID)!!
+        assertTrue(spec.layout.isStreaming)
+        assertEquals(LanguagePolicy.Fixed("en", "English"), spec.languagePolicy)
+        assertEquals(spec.layout.requiredPaths.toSet(), spec.artifacts.map { it.path }.toSet())
+        spec.artifacts.forEach { artifact ->
+            assertTrue(artifact.url.contains("/resolve/${spec.revision}/"))
+            assertNotNull(artifact.sizeBytes)
+            assertEquals(64, artifact.sha256?.length)
+        }
+    }
+
+    @Test
     fun `reserved import id remains outside catalog`() {
         assertNull(ModelCatalog.byId(ModelCatalog.IMPORT_ID))
     }

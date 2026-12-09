@@ -39,7 +39,9 @@ class LocalAsrEngine(private val context: Context) {
         ) return null
         if (engine != null) release()
         return try {
+            val started = android.os.SystemClock.elapsedRealtime()
             engine = AsrEngineFactory.create(model, language)
+            Log.i("WhisperType", "Loaded model $id in ${android.os.SystemClock.elapsedRealtime() - started} ms")
             loadedModelId = id
             loadedLanguage = language
             loadedGeneration = model.generation
@@ -56,6 +58,29 @@ class LocalAsrEngine(private val context: Context) {
         val id = prefs.activeModelId
         return id.isNotBlank() && downloader.isInstalled(id)
     }
+
+    /** The active model streams (live dictation) rather than transcribing finished recordings. */
+    fun isStreamingModel(): Boolean =
+        isModelReady() && downloader.modelSpec(prefs.activeModelId)?.layout?.isStreaming == true
+
+    /**
+     * Runs [block] with the loaded streaming engine under the engine lock, so a
+     * model swap or release cannot happen mid-decode. Returns null (or the load
+     * error through [onError]) when no streaming engine is available.
+     */
+    fun <T> withStreamingEngine(onError: (String) -> Unit = {}, block: (SherpaStreamingEngine) -> T): T? =
+        synchronized(engineLock) {
+            val error = ensureLoaded()
+            if (error != null) {
+                onError(error)
+                return null
+            }
+            val streaming = engine as? SherpaStreamingEngine ?: return null
+            block(streaming)
+        }
+
+    /** The streaming engine currently loaded, without loading one. */
+    fun loadedStreamingEngine(): SherpaStreamingEngine? = synchronized(engineLock) { engine as? SherpaStreamingEngine }
 
     fun currentModelTitle(): String {
         val id = prefs.activeModelId

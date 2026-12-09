@@ -25,8 +25,14 @@ class AudioRecorder {
     @Volatile var onBytes: ((Long) -> Unit)? = null
     @Volatile var onSegmentFile: ((SegmentFile) -> Unit)? = null
     @Volatile var onError: ((String) -> Unit)? = null
+    /** Raw PCM16 as it is read (live dictation). The buffer is reused: copy it. */
+    @Volatile var onPcm: ((ByteArray, Int) -> Unit)? = null
 
-    fun start(maxSegmentMs: Long, cacheDirectory: File, vadModel: File? = null): Boolean {
+    /**
+     * Starts capture. With [segmented] false (live dictation) no VAD or WAV
+     * segments are produced; audio only goes to [onPcm].
+     */
+    fun start(maxSegmentMs: Long, cacheDirectory: File, vadModel: File? = null, segmented: Boolean = true): Boolean {
         if (isRecording) return true
         if (!cacheDirectory.exists() && !cacheDirectory.mkdirs()) return false
 
@@ -66,7 +72,9 @@ class AudioRecorder {
         val deliver: (ByteArray, SegmentBoundary) -> Unit = { pcm, boundary ->
             persistSegment(pcm, boundary)
         }
-        handoff = if (vadModel != null && vadModel.isFile) {
+        handoff = if (!segmented) {
+            null
+        } else if (vadModel != null && vadModel.isFile) {
             try {
                 VadSegmentHandoff.forModel(vadModel, maxSegmentMs, SAMPLE_RATE, deliver)
             } catch (e: Throwable) {
@@ -95,6 +103,7 @@ class AudioRecorder {
                 val read = audioRecord.read(buffer, 0, buffer.size)
                 if (read > 0 && !discardCapture) {
                     try {
+                        onPcm?.invoke(buffer, read)
                         handoff?.append(buffer, 0, read)
                     } catch (e: Exception) {
                         Log.e(TAG, "Audio processing failed", e)
