@@ -10,6 +10,7 @@
 
     <LinearLayout
         android:id="@+id/status_bar"
+        android:baselineAligned="false"
         android:layout_width="match_parent"
         android:layout_height="36dp"
         android:layout_marginBottom="4dp"
@@ -39,6 +40,7 @@
 
         <LinearLayout
             android:id="@+id/suggestion_row"
+        android:baselineAligned="false"
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
@@ -95,6 +97,7 @@
 
     <LinearLayout
         android:id="@+id/row0"
+        android:baselineAligned="false"
         android:layout_width="match_parent"
         android:layout_height="48dp"
         android:layout_marginBottom="6dp"
@@ -104,6 +107,7 @@
 
     <LinearLayout
         android:id="@+id/row1"
+        android:baselineAligned="false"
         android:layout_width="match_parent"
         android:layout_height="48dp"
         android:layout_marginBottom="6dp"
@@ -112,6 +116,7 @@
 
     <LinearLayout
         android:id="@+id/row2"
+        android:baselineAligned="false"
         android:layout_width="match_parent"
         android:layout_height="48dp"
         android:layout_marginBottom="6dp"
@@ -120,6 +125,7 @@
 
     <LinearLayout
         android:id="@+id/row3"
+        android:baselineAligned="false"
         android:layout_width="match_parent"
         android:layout_height="48dp"
         android:layout_marginBottom="6dp"
@@ -128,6 +134,7 @@
 
     <LinearLayout
         android:id="@+id/row4"
+        android:baselineAligned="false"
         android:layout_width="match_parent"
         android:layout_height="48dp"
         android:orientation="horizontal"
