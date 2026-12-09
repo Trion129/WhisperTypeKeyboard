@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds install beside the release app; give them distinct names. -->
+<resources>
+    <string name="app_name">WhisperType Dev</string>
+    <string name="ime_name">WhisperType Dev Keyboard</string>
+</resources>

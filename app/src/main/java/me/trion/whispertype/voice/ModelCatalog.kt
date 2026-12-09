@@ -15,6 +15,7 @@ object ModelCatalog {
 
     val entries: List<ModelSpec> by lazy {
         listOf(
+        nemotronStreaming(),
         whisper("tiny.en", "Whisper Tiny EN", 104, multilingual = false),
         whisper("base.en", "Whisper Base EN", 161, multilingual = false),
         whisper("small.en", "Whisper Small EN", 375, multilingual = false),
@@ -137,6 +138,41 @@ object ModelCatalog {
     }
 
     private fun artifact(path: String, url: String) = ModelArtifact(path, url)
+
+    const val NEMOTRON_STREAMING_ID = "nemotron-streaming-en-0.6b"
+
+    /**
+     * NVIDIA Nemotron Speech Streaming 0.6B (int8, 560 ms chunks), the sherpa-onnx
+     * export mirrored by the sherpa-onnx maintainer. Live dictation: words appear
+     * while speaking, with punctuation and capitals. Measured on a Tensor G2 phone
+     * (2 threads): 2.8x faster than real time, <=230 ms per chunk.
+     */
+    private fun nemotronStreaming(): ModelSpec {
+        val revision = "52056fdc070914a48dcd68b31b44d6a6f5b85902"
+        val base = "https://huggingface.co/csukuangfj2/sherpa-onnx-nemotron-speech-streaming-en-0.6b-560ms-int8-2026-04-25/resolve/$revision"
+        return ModelSpec(
+            id = NEMOTRON_STREAMING_ID,
+            title = "Nemotron Streaming 0.6B EN (live)",
+            approxSizeMb = 663,
+            layout = ModelLayout.StreamingTransducer(
+                encoder = "encoder.int8.onnx",
+                decoder = "decoder.int8.onnx",
+                joiner = "joiner.int8.onnx",
+                tokens = "tokens.txt",
+            ),
+            languagePolicy = LanguagePolicy.Fixed(ENGLISH_LANGUAGE, "English"),
+            artifacts = listOf(
+                ModelArtifact("encoder.int8.onnx", "$base/encoder.int8.onnx", 652916849L, "7d932213491ad355c6e5576705dc3494731a52af87d7a1b954559340147909d8"),
+                ModelArtifact("decoder.int8.onnx", "$base/decoder.int8.onnx", 7257753L, "0be9702c2f427a2b6bb241d298e0d3836a558de1f5b9fd3018f1cce6e2b3fa98"),
+                ModelArtifact("joiner.int8.onnx", "$base/joiner.int8.onnx", 1735862L, "a35eac38a22ebceb04d230ed7afe0d68f446ba6914a036b97f14fece95967e23"),
+                ModelArtifact("tokens.txt", "$base/tokens.txt", 8952L, "dc0b4584ab2e4ddbf888425c076c61b736e7356a015250db7d307e6f1a8188ff"),
+            ),
+            description = "Live English dictation: text appears as you speak, with punctuation and capitals. Large download; loads when the keyboard opens.",
+            sourceUrl = "https://huggingface.co/nvidia/nemotron-speech-streaming-en-0.6b",
+            license = "NVIDIA Open Model License",
+            revision = revision,
+        )
+    }
 
     /**
      * Languages the shipped multilingual Whisper models accept: the 99 codes of
