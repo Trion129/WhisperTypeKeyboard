@@ -146,6 +146,22 @@
             android:text="@string/pref_haptic"
             android:textColor="@color/on_surface" />
 
+        <TextView
+            android:id="@+id/haptic_level_label"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:textColor="@color/key_text_secondary"
+            android:textSize="14sp" />
+
+        <SeekBar
+            android:id="@+id/haptic_level"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:max="4"
+            android:paddingVertical="8dp" />
+
         <androidx.appcompat.widget.SwitchCompat
             android:id="@+id/switch_auto_space"
             android:layout_width="match_parent"

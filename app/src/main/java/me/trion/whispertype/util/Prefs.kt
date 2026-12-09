@@ -14,6 +14,12 @@ class Prefs(context: Context) {
         get() = prefs.getBoolean(KEY_HAPTIC, true)
         set(value) = prefs.edit().putBoolean(KEY_HAPTIC, value).apply()
 
+    /** Keypress vibration strength, KeyHaptics.LIGHT..KeyHaptics.MAX. */
+    var hapticLevel: Int
+        get() = prefs.getInt(KEY_HAPTIC_LEVEL, me.trion.whispertype.ime.KeyHaptics.DEFAULT)
+            .coerceIn(me.trion.whispertype.ime.KeyHaptics.LIGHT, me.trion.whispertype.ime.KeyHaptics.MAX)
+        set(value) = prefs.edit().putInt(KEY_HAPTIC_LEVEL, value).apply()
+
     var autoSpace: Boolean
         get() = prefs.getBoolean(KEY_AUTO_SPACE, true)
         set(value) = prefs.edit().putBoolean(KEY_AUTO_SPACE, value).apply()
@@ -91,6 +97,7 @@ class Prefs(context: Context) {
         const val KEY_ACTIVE_MODEL_ID = "active_model_id"
         const val KEY_TRANSCRIPTION_LANGUAGE = "transcription_language"
         const val KEY_EMOJI_RECENTS = "emoji_recents"
+        const val KEY_HAPTIC_LEVEL = "haptic_level"
 
         // Legacy key from the RTranslator pipeline; only referenced by migrate().
         private const val KEY_MODEL_SOURCE = "model_source"
