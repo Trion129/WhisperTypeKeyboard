@@ -54,4 +54,25 @@ class NavBarInsetTest {
     fun hiddenNavBarStillDropsToZero() {
         assertEquals(0, NavBarInset.resolveBottomInset(0, 0, navigationBarVisible = false, previousInsetPx = 84))
     }
+
+    @Test
+    fun `gesture navigation lets the keyboard's own bottom row sit in the gesture area`() {
+        assertEquals(0, NavBarInset.clearInset(barInsetPx = 88, tappableInsetPx = 0, ownBottomRow = true))
+    }
+
+    @Test
+    fun `three-button navigation keeps the full inset`() {
+        assertEquals(126, NavBarInset.clearInset(barInsetPx = 126, tappableInsetPx = 126, ownBottomRow = true))
+    }
+
+    @Test
+    fun `the system IME strip keeps the full inset`() {
+        assertEquals(88, NavBarInset.clearInset(barInsetPx = 88, tappableInsetPx = 0, ownBottomRow = false))
+    }
+
+    @Test
+    fun `placeholder zero insets on 3-button navigation still keep the previous inset`() {
+        val nav = NavBarInset.clearInset(barInsetPx = 0, tappableInsetPx = 0, ownBottomRow = true)
+        assertEquals(126, NavBarInset.resolveBottomInset(nav, nav, navigationBarVisible = true, previousInsetPx = 126))
+    }
 }

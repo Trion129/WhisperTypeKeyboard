@@ -126,9 +126,14 @@ class WhisperKeyboardService : InputMethodService() {
         var applied = initialBottomInset()
         root.setPadding(root.paddingLeft, root.paddingTop, root.paddingRight, NavBarInset.bottomPadding(baseBottom, applied))
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+            val tappable = insets.getInsets(WindowInsetsCompat.Type.tappableElement()).bottom
             applied = NavBarInset.resolveBottomInset(
-                navigationBarInsetPx = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom,
-                systemGestureInsetPx = insets.getInsets(WindowInsetsCompat.Type.systemGestures()).bottom,
+                navigationBarInsetPx = NavBarInset.clearInset(
+                    insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom, tappable, ownsBottomRow(),
+                ),
+                systemGestureInsetPx = NavBarInset.clearInset(
+                    insets.getInsets(WindowInsetsCompat.Type.systemGestures()).bottom, tappable, ownsBottomRow(),
+                ),
                 navigationBarVisible = insets.isVisible(WindowInsetsCompat.Type.navigationBars()),
                 previousInsetPx = applied,
             )
@@ -142,11 +147,15 @@ class WhisperKeyboardService : InputMethodService() {
     private fun initialBottomInset(): Int {
         if (Build.VERSION.SDK_INT < 30) return 0
         val insets = getSystemService(WindowManager::class.java)?.currentWindowMetrics?.windowInsets ?: return 0
+        val tappable = insets.getInsets(WindowInsets.Type.tappableElement()).bottom
         return NavBarInset.effectiveBottomInset(
-            insets.getInsets(WindowInsets.Type.navigationBars()).bottom,
-            insets.getInsets(WindowInsets.Type.systemGestures()).bottom,
+            NavBarInset.clearInset(insets.getInsets(WindowInsets.Type.navigationBars()).bottom, tappable, ownsBottomRow()),
+            NavBarInset.clearInset(insets.getInsets(WindowInsets.Type.systemGestures()).bottom, tappable, ownsBottomRow()),
         )
     }
+
+    /** Android 16+: the keyboard hides the system IME strip and draws its own globe / mic row ([hideSystemImeBar]). */
+    private fun ownsBottomRow(): Boolean = Build.VERSION.SDK_INT >= 36
 
     override fun onEvaluateFullscreenMode(): Boolean = false
 
