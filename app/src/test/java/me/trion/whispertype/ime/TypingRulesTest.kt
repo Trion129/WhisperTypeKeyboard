@@ -156,4 +156,16 @@ class TypingRulesTest {
         assertEquals(2, TypingRules.previousGraphemeLength("e\u0301"))
         assertEquals(1, TypingRules.previousGraphemeLength("é"))
     }
+
+    @Test
+    fun `double space period needs the space right before the cursor`() {
+        assertTrue(TypingRules.shouldDoubleSpacePeriod("hello ", FieldVariation.NORMAL))
+        assertTrue(TypingRules.shouldDoubleSpacePeriod("ok2 ", FieldVariation.NORMAL))
+        // Fast typing: a short word between two spaces must not be eaten.
+        assertFalse(TypingRules.shouldDoubleSpacePeriod("typing to", FieldVariation.NORMAL))
+        assertFalse(TypingRules.shouldDoubleSpacePeriod("hello  ", FieldVariation.NORMAL))
+        assertFalse(TypingRules.shouldDoubleSpacePeriod("hello. ", FieldVariation.NORMAL))
+        assertFalse(TypingRules.shouldDoubleSpacePeriod(" ", FieldVariation.NORMAL))
+        assertFalse(TypingRules.shouldDoubleSpacePeriod("hello ", FieldVariation.PASSWORD))
+    }
 }
