@@ -1139,7 +1139,7 @@ class KeyboardController(
         header.addView(clear)
         column.addView(header)
 
-        val items = clipboardStore.snapshot()
+        val items = clipboardStore.snapshot(System.currentTimeMillis(), prefs.clipboardMaxAgeMs())
         if (items.isEmpty()) {
             val empty = TextView(context).apply {
                 text = context.getString(R.string.clipboard_empty)
