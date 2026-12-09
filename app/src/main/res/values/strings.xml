@@ -22,7 +22,7 @@
     <string name="hint_test">Tap here and type or dictate…</string>
     <string name="pref_haptic">Haptic feedback</string>
     <string name="pref_auto_space">Auto-space after dictation</string>
-    <string name="pref_incognito">Incognito (no clipboard capture)</string>
+    <string name="pref_incognito">Incognito (no word learning or clipboard capture)</string>
     <string name="pref_double_space">Double-space period</string>
     <string name="pref_sentence_caps">Auto capitalization</string>
     <string name="pref_enter_new_line">Enter key adds a new line</string>
@@ -70,4 +70,7 @@
     <string name="cursor_right">⟩</string>
     <string name="cursor_word_right">word ⟩</string>
 
+    <string name="btn_clear_learned">Clear learned words</string>
+    <string name="confirm_clear_learned">Delete every word the keyboard has learned from your typing?</string>
+    <string name="cleared_learned">Learned words cleared</string>
 </resources>
