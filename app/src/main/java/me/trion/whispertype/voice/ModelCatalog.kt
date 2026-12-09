@@ -98,9 +98,9 @@ object ModelCatalog {
             // The forced output language must stay inside the trained set; never auto.
             languagePolicy = LanguagePolicy.Selectable(listOf("en", "es", "de", "fr"), defaultCode = "en"),
             artifacts = listOf(
-                ModelArtifact("encoder.int8.onnx", "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-canary-180m-flash-en-es-de-fr-int8/resolve/main/encoder.int8.onnx", 132678643L, "7a75b4e2a5857a6dcc0819503bbe3fad66943db4a3ccf21d3f27c633667d303f"),
-                ModelArtifact("decoder.int8.onnx", "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-canary-180m-flash-en-es-de-fr-int8/resolve/main/decoder.int8.onnx", 74437848L, "e41a2ab9c0c2fe81a1e8ade5a45fb02a74bc4db7d1f91b89a54a25e2cf79cba2"),
-                ModelArtifact("tokens.txt", "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-canary-180m-flash-en-es-de-fr-int8/resolve/main/tokens.txt", 53555L, "2dae6fc7815f9640645e0c765522b278ee0cef49b482d91f6913e334628d3e77"),
+                ModelArtifact("encoder.int8.onnx", "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-canary-180m-flash-en-es-de-fr-int8/resolve/9077164e0d3dd1d5353743e89ceaa1d3a770838c/encoder.int8.onnx", 132678643L, "7a75b4e2a5857a6dcc0819503bbe3fad66943db4a3ccf21d3f27c633667d303f"),
+                ModelArtifact("decoder.int8.onnx", "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-canary-180m-flash-en-es-de-fr-int8/resolve/9077164e0d3dd1d5353743e89ceaa1d3a770838c/decoder.int8.onnx", 74437848L, "e41a2ab9c0c2fe81a1e8ade5a45fb02a74bc4db7d1f91b89a54a25e2cf79cba2"),
+                ModelArtifact("tokens.txt", "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-canary-180m-flash-en-es-de-fr-int8/resolve/9077164e0d3dd1d5353743e89ceaa1d3a770838c/tokens.txt", 53555L, "2dae6fc7815f9640645e0c765522b278ee0cef49b482d91f6913e334628d3e77"),
             ),
             description = "Multilingual English, Spanish, German, and French transcription with punctuation and casing; fast non-autoregressive decoder.",
             sourceUrl = "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-canary-180m-flash-en-es-de-fr-int8",
@@ -114,7 +114,10 @@ object ModelCatalog {
         val encoder = "$id-encoder.int8.onnx"
         val decoder = "$id-decoder.int8.onnx"
         val tokens = "$id-tokens.txt"
-        val base = "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-$id/resolve/main"
+        // Pinned to a commit and verified by size + SHA-256, like the other models:
+        // "main" could change under existing users, and weights feed a native parser.
+        val pin = WHISPER_PINS.getValue(id)
+        val base = "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-$id/resolve/${pin.revision}"
         return ModelSpec(
             id = id,
             title = title,
@@ -126,17 +129,53 @@ object ModelCatalog {
                 LanguagePolicy.Fixed(ENGLISH_LANGUAGE, "English")
             },
             artifacts = listOf(
-                artifact(encoder, "$base/$encoder"),
-                artifact(decoder, "$base/$decoder"),
-                artifact(tokens, "$base/$tokens"),
+                ModelArtifact(encoder, "$base/$encoder", pin.encoder.first, pin.encoder.second),
+                ModelArtifact(decoder, "$base/$decoder", pin.decoder.first, pin.decoder.second),
+                ModelArtifact(tokens, "$base/$tokens", pin.tokens.first, pin.tokens.second),
             ),
             description = if (multilingual) "Multilingual transcription in native scripts." else "English transcription.",
             sourceUrl = "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-$id",
             license = "MIT",
+            revision = pin.revision,
         )
     }
 
-    private fun artifact(path: String, url: String) = ModelArtifact(path, url)
+    /** Commit, then (size, SHA-256) of encoder, decoder and tokens, from the Hugging Face API. */
+    private class WhisperPin(
+        val revision: String,
+        val encoder: Pair<Long, String>,
+        val decoder: Pair<Long, String>,
+        val tokens: Pair<Long, String>,
+    )
+
+    private val WHISPER_TOKENS_EN = 835554L to "306cd27f03c1a714eca7108e03d66b7dc042abe8c258b44c199a7ed9838dd930"
+    private val WHISPER_PINS = mapOf(
+        "tiny.en" to WhisperPin(
+            "d026532c022fa99fd789d6b32446a1df7b6bfc43",
+            12937772L to "0ce578b827c94a961aacb8fa14b02f096504b337e5c94be37c36238cbe3e8bc6",
+            89853865L to "06c0e6ff6348d427e51839219d1c886c18cfdf411e629e33f5e1679bff9c1527",
+            WHISPER_TOKENS_EN,
+        ),
+        "base.en" to WhisperPin(
+            "59eea950fc76df2453efb57e6c0fd334548e8ffe",
+            29120534L to "ef6b936f4c9b1d90a3b68634b60c4ed8576b26172b33c2535ec0e933c9edb823",
+            130669978L to "f7162ad6db2dbef16cfaeaa7f945b9d7dd9c1b8d472f6aca82f2273d185e4d41",
+            WHISPER_TOKENS_EN,
+        ),
+        "small.en" to WhisperPin(
+            "d9533f69affd85061aee349af7fea5cb2996dbbe",
+            112442483L to "8bdac288f369aa94ee2194059238c465ed82ea9d47ee8fa4a8c0a891873e462f",
+            262223042L to "710ccf890e10f3faa15f51ec346081a2723c9f3adb6e4da81c6573a5a6f877fb",
+            WHISPER_TOKENS_EN,
+        ),
+        "small" to WhisperPin(
+            "8f3c18b358db4d1f2fc1eae49d75cd20989e4309",
+            112442483L to "4cbe7b22fa9026b843b60a68640c747de05bafb1a11b57edc0e66c232d9f33a9",
+            262226114L to "acad50b5c782696e91b55914cc5ab4f756f1532f76e22aa6fc615f39fb69a8ee",
+            816730L to "b34b360dbb493e781e479794586d661700670d65564001f23024971d1f2fa126",
+        ),
+    )
+
 
     /**
      * Languages the shipped multilingual Whisper models accept: the 99 codes of
