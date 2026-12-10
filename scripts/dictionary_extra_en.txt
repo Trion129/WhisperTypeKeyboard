@@ -1,0 +1,28 @@
+# Texting words missing from (or near-zero in) the AOSP list, which dates
+# from 2014. Format: word<TAB>frequency (AOSP's 0-255 scale; "the" is 222,
+# "okay" 132, "awesome" 86). Merged in by build_dictionary.py.
+ok	150
+lol	140
+omg	120
+idk	120
+thx	100
+pls	100
+btw	115
+lmk	100
+fyi	100
+tbh	100
+lmao	100
+nah	110
+hmm	100
+ya	90
+imo	90
+ngl	90
+smh	90
+dm	90
+selfie	90
+brb	85
+ttyl	80
+hehe	80
+bday	80
+irl	80
+plz	70
