@@ -16,4 +16,5 @@
     <color name="accent">#FF0A84FF</color>
     <color name="surface">#FF121212</color>
     <color name="on_surface">#FFFFFFFF</color>
+    <color name="settings_divider">#FF3A3A3C</color>
 </resources>
