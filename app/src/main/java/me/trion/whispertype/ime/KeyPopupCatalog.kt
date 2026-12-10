@@ -17,12 +17,14 @@ object KeyPopupCatalog {
 
     private val symbols = mapOf(
         "-" to listOf("_", "–", "—", "•"),
-        "/" to listOf("\\", "|"),
+        "/" to listOf("\\", "|", "÷"),
         "(" to listOf("<", "[", "{"),
         ")" to listOf(">", "]", "}"),
         "$" to listOf("¢", "£", "€", "¥", "₹"),
         "%" to listOf("‰"),
-        "*" to listOf("★", "†", "‡"),
+        "*" to listOf("★", "†", "‡", "×"),
+        "=" to listOf("≠", "≈", "±", "√", "π", "∆"),
+        "•" to listOf("°", "¶", "©", "®", "™", "✓"),
         "\"" to listOf("“", "”", "«", "»"),
         "'" to listOf("‘", "’", "`"),
         "." to listOf("…", "·"),

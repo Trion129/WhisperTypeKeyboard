@@ -70,4 +70,23 @@
     <string name="cursor_right">⟩</string>
     <string name="cursor_word_right">word ⟩</string>
 
+    <string name="cd_clipboard">Clipboard</string>
+    <string name="cd_incognito">Incognito</string>
+    <string name="cd_split">Split keyboard</string>
+    <string name="cd_merge">Merge keyboard</string>
+    <string name="cd_settings">Settings</string>
+    <string name="cd_switch_keyboard">Switch keyboard</string>
+    <string name="key_space">space</string>
+    <string name="key_return">return</string>
+    <string name="key_go">go</string>
+    <string name="key_search">search</string>
+    <string name="key_send">send</string>
+    <string name="key_next">next</string>
+    <string name="key_done">done</string>
+    <string name="pref_theme">Keyboard theme</string>
+    <string name="pref_theme_system">Follow system</string>
+    <string name="pref_theme_light">Light</string>
+    <string name="pref_theme_dark">Dark</string>
+    <string name="pref_split">Split keyboard on wide screens</string>
+    <string name="cd_hide_keyboard">Hide keyboard</string>
 </resources>

@@ -2,10 +2,11 @@
 <resources>
     <style name="Theme.WhisperType" parent="Theme.Material3.Dark.NoActionBar">
         <item name="colorPrimary">@color/accent</item>
-        <item name="colorOnPrimary">@color/key_text</item>
+        <item name="colorOnPrimary">@color/on_surface</item>
         <item name="android:statusBarColor">@color/surface</item>
         <item name="android:navigationBarColor">@color/surface</item>
         <item name="android:windowBackground">@color/surface</item>
         <item name="android:windowOptOutEdgeToEdgeEnforcement">true</item>
     </style>
+
 </resources>

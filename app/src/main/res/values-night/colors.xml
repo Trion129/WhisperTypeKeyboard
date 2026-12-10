@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="keyboard_bg">#FF2B2B2D</color>
+    <color name="key_bg">#FF6B6B6F</color>
+    <color name="key_bg_pressed">#FF8E8E93</color>
+    <color name="key_bg_special">#FF46464A</color>
+    <color name="key_bg_special_pressed">#FF6B6B6F</color>
+    <color name="key_shadow">#99000000</color>
+    <color name="key_bg_action">#FF0A84FF</color>
+    <color name="key_bg_action_pressed">#FF409CFF</color>
+    <color name="key_text_on_action">#FFFFFFFF</color>
+    <color name="key_bg_mic_active">#FFFF453A</color>
+    <color name="key_text">#FFFFFFFF</color>
+    <color name="key_text_secondary">#FFA1A1A6</color>
+    <color name="suggestion_divider">#FF4A4A4E</color>
+    <color name="popup_bg">#FF6B6B6F</color>
+    <color name="popup_highlight">#FF0A84FF</color>
+    <color name="status_warn">#FFFFD60A</color>
+    <color name="key_ripple">#33FFFFFF</color>
+</resources>

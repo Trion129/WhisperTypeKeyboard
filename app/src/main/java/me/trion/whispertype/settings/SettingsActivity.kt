@@ -94,6 +94,21 @@ class SettingsActivity : AppCompatActivity() {
             override fun onNothingSelected(parent: AdapterView<*>?) = Unit
         }
 
+        val themeIds = mapOf(
+            Prefs.THEME_SYSTEM to R.id.theme_system,
+            Prefs.THEME_LIGHT to R.id.theme_light,
+            Prefs.THEME_DARK to R.id.theme_dark,
+        )
+        findViewById<android.widget.RadioGroup>(R.id.theme_group).apply {
+            check(themeIds.getValue(prefs.keyboardTheme))
+            setOnCheckedChangeListener { _, checkedId ->
+                themeIds.entries.firstOrNull { it.value == checkedId }?.let { prefs.keyboardTheme = it.key }
+            }
+        }
+        findViewById<androidx.appcompat.widget.SwitchCompat>(R.id.switch_split).apply {
+            isChecked = prefs.splitKeyboard
+            setOnCheckedChangeListener { _, checked -> prefs.splitKeyboard = checked }
+        }
         findViewById<androidx.appcompat.widget.SwitchCompat>(R.id.switch_haptic).apply {
             isChecked = prefs.haptic
             setOnCheckedChangeListener { _, checked -> prefs.haptic = checked }
