@@ -33,6 +33,14 @@ object TypingRules {
         return last.isLetterOrDigit()
     }
 
+    /**
+     * Whether a swiped word typed after [previous] needs a space before it:
+     * not at the start of a line or after a space, nor right after an
+     * opening bracket or quote, or a character that joins words (@ # / - _).
+     */
+    fun needsSpaceBeforeWord(previous: Char): Boolean =
+        !previous.isWhitespace() && previous !in "([{\"'“‘@#/-_"
+
     fun shouldSentenceCap(textBeforeCursor: String, variation: FieldVariation): Boolean {
         if (variation != FieldVariation.NORMAL) return false
         val trimmed = textBeforeCursor.trimEnd()
