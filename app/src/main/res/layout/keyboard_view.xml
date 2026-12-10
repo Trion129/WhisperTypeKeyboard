@@ -33,6 +33,16 @@
             android:tint="@color/key_text_secondary" />
 
         <ImageView
+            android:id="@+id/btn_settings"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/cd_settings"
+            android:padding="10dp"
+            android:src="@drawable/ic_settings"
+            android:tint="@color/key_text_secondary" />
+
+        <ImageView
             android:id="@+id/incognito_glyph"
             android:layout_width="18dp"
             android:layout_height="18dp"
@@ -73,14 +83,15 @@
             android:tint="@color/key_text_secondary"
             android:visibility="gone" />
 
+<!-- Hides the keyboard: the arrow the system IME bar had before we drew our own. -->
         <ImageView
-            android:id="@+id/btn_settings"
+            android:id="@+id/btn_hide"
             android:layout_width="40dp"
             android:layout_height="40dp"
             android:background="?android:attr/selectableItemBackgroundBorderless"
-            android:contentDescription="@string/cd_settings"
-            android:padding="10dp"
-            android:src="@drawable/ic_settings"
+            android:contentDescription="@string/cd_hide_keyboard"
+            android:padding="8dp"
+            android:src="@drawable/ic_keyboard_hide"
             android:tint="@color/key_text_secondary" />
     </LinearLayout>
 

@@ -53,6 +53,7 @@ class KeyboardController(
     private val editorInfoProvider: () -> EditorInfo?,
     private val performHaptic: () -> Unit,
     private val requestMicPermission: () -> Boolean,
+    private val hideKeyboard: () -> Unit,
     private val clipboardStore: ClipboardStore,
 ) {
     private val prefs = Prefs(context)
@@ -74,6 +75,7 @@ class KeyboardController(
 
     private val statusText: TextView = root.findViewById(R.id.status_text)
     private val settingsBtn: View = root.findViewById(R.id.btn_settings)
+    private val hideBtn: View = root.findViewById(R.id.btn_hide)
     private val clipboardBtn: View = root.findViewById(R.id.btn_clipboard)
     private val splitBtn: ImageView = root.findViewById(R.id.btn_split)
     private val incognitoGlyph: View = root.findViewById(R.id.incognito_glyph)
@@ -118,6 +120,10 @@ class KeyboardController(
     private enum class EmojiPanelMode { BROWSE, SEARCH }
 
     init {
+        hideBtn.setOnClickListener {
+            performHaptic()
+            hideKeyboard()
+        }
         settingsBtn.setOnClickListener {
             val intent = Intent(context, SettingsActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
