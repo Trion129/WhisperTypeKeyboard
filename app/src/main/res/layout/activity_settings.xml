@@ -185,5 +185,13 @@
             android:paddingVertical="8dp"
             android:text="@string/pref_enter_new_line"
             android:textColor="@color/on_surface" />
+
+        <androidx.appcompat.widget.SwitchCompat
+            android:id="@+id/switch_swipe_typing"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingVertical="8dp"
+            android:text="@string/pref_swipe_typing"
+            android:textColor="@color/on_surface" />
     </LinearLayout>
 </ScrollView>

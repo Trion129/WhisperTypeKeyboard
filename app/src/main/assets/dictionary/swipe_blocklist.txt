@@ -1,0 +1,34 @@
+# Words swipe typing never produces unless the user has typed them before.
+# The frequency list comes from web text, so crude and explicit words rank
+# high enough to be picked by an imprecise swipe. Typing them letter by
+# letter is unaffected.
+anal
+ass
+bitch
+blowjob
+boobs
+cock
+cocks
+cum
+cumshot
+cunt
+dick
+dicks
+dildo
+fuck
+fucked
+fucking
+handjob
+hentai
+horny
+milf
+piss
+porn
+porno
+pussy
+shit
+slut
+sluts
+tits
+whore
+xxx
