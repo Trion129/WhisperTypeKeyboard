@@ -156,4 +156,22 @@ class TypingRulesTest {
         assertEquals(2, TypingRules.previousGraphemeLength("e\u0301"))
         assertEquals(1, TypingRules.previousGraphemeLength("é"))
     }
+
+    @Test
+    fun `a lone i is capitalized`() {
+        assertTrue(TypingRules.shouldCapitalizeLoneI("i", FieldVariation.NORMAL))
+        assertTrue(TypingRules.shouldCapitalizeLoneI("so i", FieldVariation.NORMAL))
+        assertTrue(TypingRules.shouldCapitalizeLoneI("hello\ni", FieldVariation.NORMAL))
+    }
+
+    @Test
+    fun `i inside a word, after punctuation, or in a non-text field is left alone`() {
+        assertFalse(TypingRules.shouldCapitalizeLoneI("hi", FieldVariation.NORMAL))
+        assertFalse(TypingRules.shouldCapitalizeLoneI("(i", FieldVariation.NORMAL))
+        assertFalse(TypingRules.shouldCapitalizeLoneI("I", FieldVariation.NORMAL))
+        assertFalse(TypingRules.shouldCapitalizeLoneI("", FieldVariation.NORMAL))
+        assertFalse(TypingRules.shouldCapitalizeLoneI("i", FieldVariation.URI))
+        assertFalse(TypingRules.shouldCapitalizeLoneI("i", FieldVariation.EMAIL))
+        assertFalse(TypingRules.shouldCapitalizeLoneI("i", FieldVariation.PASSWORD))
+    }
 }
