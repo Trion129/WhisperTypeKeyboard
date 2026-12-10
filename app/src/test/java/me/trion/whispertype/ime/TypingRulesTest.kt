@@ -156,4 +156,14 @@ class TypingRulesTest {
         assertEquals(2, TypingRules.previousGraphemeLength("e\u0301"))
         assertEquals(1, TypingRules.previousGraphemeLength("é"))
     }
+
+    @Test
+    fun `the current word includes inner apostrophes but not leading quotes`() {
+        assertEquals("don't", TypingRules.currentWord("I don't"))
+        assertEquals("don'", TypingRules.currentWord("I don'"))
+        assertEquals("hello", TypingRules.currentWord("say 'hello"))
+        assertEquals("wor", TypingRules.currentWord("hello wor"))
+        assertEquals("", TypingRules.currentWord("hello "))
+        assertEquals("", TypingRules.currentWord(""))
+    }
 }

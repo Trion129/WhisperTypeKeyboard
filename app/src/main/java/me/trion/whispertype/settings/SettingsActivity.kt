@@ -114,6 +114,10 @@ class SettingsActivity : AppCompatActivity() {
             isChecked = prefs.sentenceCaps
             setOnCheckedChangeListener { _, checked -> prefs.sentenceCaps = checked }
         }
+        findViewById<androidx.appcompat.widget.SwitchCompat>(R.id.switch_block_offensive).apply {
+            isChecked = prefs.blockOffensive
+            setOnCheckedChangeListener { _, checked -> prefs.blockOffensive = checked }
+        }
         findViewById<androidx.appcompat.widget.SwitchCompat>(R.id.switch_enter_new_line).apply {
             isChecked = prefs.enterNewLine
             setOnCheckedChangeListener { _, checked -> prefs.enterNewLine = checked }

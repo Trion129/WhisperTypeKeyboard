@@ -47,6 +47,57 @@ class SuggestionEngineTest {
     fun `all-caps prefix uppercases results`() {
         assertEquals(listOf("THE", "THEN", "THERE"), engine.suggest("TH", emptyMap()))
     }
+
+    @Test
+    fun `a complete word typed exactly comes first`() {
+        val e = SuggestionEngine(listOf("grandmaster", "grandmasters", "grandma"))
+        assertEquals(listOf("grandma", "grandmaster", "grandmasters"), e.suggest("grandma", emptyMap()))
+        assertEquals("they", engine.suggest("they", mapOf("theyre" to 9)).first())
+    }
+
+    @Test
+    fun `names and contractions keep their spelling`() {
+        val e = SuggestionEngine(listOf("I", "don't", "done", "John", "join", "I'm"))
+        assertEquals(listOf("don't", "done"), e.suggest("do", emptyMap()))
+        assertEquals(listOf("don't"), e.suggest("don'", emptyMap()))
+        assertEquals(listOf("John", "join"), e.suggest("jo", emptyMap()))
+        assertEquals(listOf("I", "I'm"), e.suggest("i", emptyMap()))
+        assertEquals(listOf("Don't", "Done"), e.suggest("Do", emptyMap()))
+    }
+
+    @Test
+    fun `offensive words are left out unless typed before or allowed`() {
+        val e = SuggestionEngine(listOf("ass", "assist", "assume", "asset"), offensive = setOf("ass"))
+        assertEquals(listOf("assist", "assume", "asset"), e.suggest("as", emptyMap()))
+        assertEquals(listOf("assist", "assume", "asset"), e.suggest("ass", emptyMap()))
+        assertEquals("ass", e.suggest("as", mapOf("ass" to 1)).first())
+        assertEquals("ass", e.suggest("as", emptyMap(), allowOffensive = true).first())
+    }
+
+    @Test
+    fun `precomputed short prefixes give the same results as a full scan`() {
+        val list = File("src/main/assets/dictionary/en.txt").readLines().filter { it.isNotBlank() }
+        val offensive = File("src/main/assets/dictionary/en_offensive.txt").readLines()
+            .filter { it.isNotBlank() && !it.startsWith("#") }.toSet()
+        val e = SuggestionEngine(list, offensive)
+        val firstRank = HashMap<String, Int>()
+        val spelling = HashMap<String, String>()
+        list.forEachIndexed { i, w -> if (firstRank.putIfAbsent(w.lowercase(), i) == null) spelling[w.lowercase()] = w }
+        val learned = mapOf("zebra" to 2, "qwerty" to 1)
+        for (a in 'a'..'z') for (prefix in listOf("$a") + ('a'..'z').map { "$a$it" }) {
+            val expected = firstRank.keys
+                .filter { it.startsWith(prefix) && (it !in offensive || (learned[it] ?: 0) > 0) }
+                .plus(learned.keys.filter { it.startsWith(prefix) && it !in firstRank })
+                .sortedWith(
+                    compareByDescending<String> { it == prefix }
+                        .thenByDescending { learned[it] ?: 0 }
+                        .thenBy { firstRank[it] ?: Int.MAX_VALUE }
+                        .thenBy { it },
+                )
+                .take(3).map { spelling[it] ?: it }
+            assertEquals("prefix $prefix", expected, e.suggest(prefix, learned))
+        }
+    }
 }
 
 class UnigramStoreTest {

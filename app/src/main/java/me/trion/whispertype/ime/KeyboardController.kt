@@ -531,7 +531,8 @@ class KeyboardController(
 
     private fun commitTyped(text: String) {
         inputConnectionProvider()?.commitText(text, 1)
-        if (text.any { !it.isLetter() }) learnCurrentWord()
+        // An apostrophe continues the word ("don't"), so it does not end one.
+        if (text.any { !it.isLetter() && it != '\'' && it != '\u2019' }) learnCurrentWord()
         refreshSuggestions()
     }
 
@@ -936,20 +937,25 @@ class KeyboardController(
         } catch (_: Exception) {
             emptyList()
         }
-        return SuggestionEngine(words).also { suggestionEngine = it }
+        val offensive = try {
+            context.assets.open("dictionary/en_offensive.txt").bufferedReader().readLines()
+                .map { it.trim() }
+                .filter { it.isNotEmpty() && !it.startsWith("#") }
+                .toSet()
+        } catch (_: Exception) {
+            emptySet()
+        }
+        return SuggestionEngine(words, offensive).also { suggestionEngine = it }
     }
 
-    private fun currentWord(before: String): String {
-        val i = before.indexOfLast { !it.isLetter() }
-        return if (i < 0) before else before.substring(i + 1)
-    }
+    private fun currentWord(before: String): String = TypingRules.currentWord(before)
 
     private fun refreshSuggestions() {
         if (isListening || isTranscribing) return
         suggestionRow.removeAllViews()
         val before = inputConnectionProvider()?.getTextBeforeCursor(CURRENT_WORD_CONTEXT_LENGTH, 0)?.toString().orEmpty()
         val prefix = currentWord(before)
-        val words = engine().suggest(prefix, unigramStore.snapshot(), 3)
+        val words = engine().suggest(prefix, unigramStore.snapshot(), 3, allowOffensive = !prefs.blockOffensive)
         val emojis = emojiSuggestionEngine.suggest(before, 2)
         lastSuggestions = SuggestionComposer.compose(words, emojis, 3)
         val density = context.resources.displayMetrics.density

@@ -33,6 +33,21 @@ object TypingRules {
         return last.isLetterOrDigit()
     }
 
+    /**
+     * The word being typed at the end of [before]: letters, plus apostrophes
+     * inside it ("don'", "don't"), without leading quotes.
+     */
+    fun currentWord(before: String): String {
+        var start = before.length
+        while (start > 0) {
+            val c = before[start - 1]
+            if (c.isLetter() || c == '\'' || c == '\u2019') start-- else break
+        }
+        var word = before.substring(start)
+        while (word.isNotEmpty() && (word[0] == '\'' || word[0] == '\u2019')) word = word.substring(1)
+        return word
+    }
+
     fun shouldSentenceCap(textBeforeCursor: String, variation: FieldVariation): Boolean {
         if (variation != FieldVariation.NORMAL) return false
         val trimmed = textBeforeCursor.trimEnd()
