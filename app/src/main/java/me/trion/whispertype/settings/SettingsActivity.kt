@@ -106,6 +106,16 @@ class SettingsActivity : AppCompatActivity() {
             isChecked = prefs.incognito
             setOnCheckedChangeListener { _, checked -> prefs.incognito = checked }
         }
+        findViewById<Button>(R.id.btn_clear_learned).setOnClickListener {
+            androidx.appcompat.app.AlertDialog.Builder(this)
+                .setMessage(R.string.confirm_clear_learned)
+                .setPositiveButton(android.R.string.ok) { _, _ ->
+                    me.trion.whispertype.ime.UnigramStore(java.io.File(filesDir, "unigrams.json")).clear()
+                    Toast.makeText(this, R.string.cleared_learned, Toast.LENGTH_SHORT).show()
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+        }
         findViewById<androidx.appcompat.widget.SwitchCompat>(R.id.switch_double_space).apply {
             isChecked = prefs.doubleSpacePeriod
             setOnCheckedChangeListener { _, checked -> prefs.doubleSpacePeriod = checked }

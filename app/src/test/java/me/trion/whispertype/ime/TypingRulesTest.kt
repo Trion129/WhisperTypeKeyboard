@@ -168,4 +168,30 @@ class TypingRulesTest {
         assertFalse(TypingRules.shouldDoubleSpacePeriod(" ", FieldVariation.NORMAL))
         assertFalse(TypingRules.shouldDoubleSpacePeriod("hello ", FieldVariation.PASSWORD))
     }
+
+    @Test
+    fun `every password variation is a password field`() {
+        val text = android.text.InputType.TYPE_CLASS_TEXT
+        val number = android.text.InputType.TYPE_CLASS_NUMBER
+        listOf(
+            text or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD,
+            text or android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+            text or android.text.InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD,
+            number or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD,
+        ).forEach {
+            assertTrue(TypingRules.isPasswordField(it))
+            assertFalse(TypingRules.suggestionsAllowed(it))
+        }
+        assertFalse(TypingRules.isPasswordField(text))
+        assertFalse(TypingRules.isPasswordField(number))
+        assertFalse(TypingRules.isPasswordField(text or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS))
+    }
+
+    @Test
+    fun `no suggestions flag turns suggestions off`() {
+        val text = android.text.InputType.TYPE_CLASS_TEXT
+        assertTrue(TypingRules.suggestionsAllowed(text))
+        assertFalse(TypingRules.suggestionsAllowed(text or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS))
+        assertTrue(TypingRules.suggestionsAllowed(android.text.InputType.TYPE_CLASS_PHONE))
+    }
 }
