@@ -541,7 +541,7 @@ class KeyboardController(
         val before = ic.getTextBeforeCursor(8, 0)?.toString() ?: ""
         if (prefs.doubleSpacePeriod &&
             now - lastSpaceAt < 500 &&
-            TypingRules.shouldAutoPeriod(before.trimEnd(), fieldVariation())
+            TypingRules.shouldDoubleSpacePeriod(before, fieldVariation())
         ) {
             ic.deleteSurroundingText(1, 0)
             ic.commitText(". ", 1)

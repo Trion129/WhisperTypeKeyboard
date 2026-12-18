@@ -33,6 +33,17 @@ object TypingRules {
         return last.isLetterOrDigit()
     }
 
+    /**
+     * A second space should become ". " only right after the first one: the
+     * text must end in exactly one space preceded by a letter or digit.
+     * Checking only the time since the last space turned fast typing like
+     * "to be" (space, t, o, space within 500 ms) into "t. Be".
+     */
+    fun shouldDoubleSpacePeriod(textBeforeCursor: String, variation: FieldVariation): Boolean {
+        if (!textBeforeCursor.endsWith(' ') || textBeforeCursor.endsWith("  ")) return false
+        return shouldAutoPeriod(textBeforeCursor.dropLast(1), variation)
+    }
+
     fun shouldSentenceCap(textBeforeCursor: String, variation: FieldVariation): Boolean {
         if (variation != FieldVariation.NORMAL) return false
         val trimmed = textBeforeCursor.trimEnd()
