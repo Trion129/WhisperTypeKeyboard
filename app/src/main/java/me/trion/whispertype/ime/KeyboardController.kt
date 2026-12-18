@@ -2,7 +2,10 @@ package me.trion.whispertype.ime
 
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
+import android.graphics.drawable.StateListDrawable
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -16,6 +19,7 @@ import android.view.inputmethod.InputConnection
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.PopupWindow
 import android.widget.ScrollView
@@ -49,9 +53,20 @@ class KeyboardController(
     private val editorInfoProvider: () -> EditorInfo?,
     private val performHaptic: () -> Unit,
     private val requestMicPermission: () -> Boolean,
+    private val hideKeyboard: () -> Unit,
     private val clipboardStore: ClipboardStore,
 ) {
     private val prefs = Prefs(context)
+    // Declared before init {}, which already styles the status text.
+    /** Inter: an open-source face close to iOS's San Francisco (SIL OFL, see NOTICE). */
+    private val keyTypeface: android.graphics.Typeface? by lazy {
+        try {
+            androidx.core.content.res.ResourcesCompat.getFont(context, R.font.inter_regular)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     private val asr = LocalAsrEngine(context)
     private val recorder = AudioRecorder()
     private val limiter = RecordingLimiter()
@@ -59,10 +74,11 @@ class KeyboardController(
     private val unigramStore = UnigramStore(File(context.filesDir, "unigrams.json"))
 
     private val statusText: TextView = root.findViewById(R.id.status_text)
-    private val settingsBtn: TextView = root.findViewById(R.id.btn_settings)
-    private val clipboardBtn: TextView = root.findViewById(R.id.btn_clipboard)
-    private val emojiStripBtn: TextView = root.findViewById(R.id.btn_emoji_strip)
-    private val incognitoGlyph: TextView = root.findViewById(R.id.incognito_glyph)
+    private val settingsBtn: View = root.findViewById(R.id.btn_settings)
+    private val hideBtn: View = root.findViewById(R.id.btn_hide)
+    private val clipboardBtn: View = root.findViewById(R.id.btn_clipboard)
+    private val splitBtn: ImageView = root.findViewById(R.id.btn_split)
+    private val incognitoGlyph: View = root.findViewById(R.id.incognito_glyph)
     private val suggestionRow: LinearLayout = root.findViewById(R.id.suggestion_row)
     private val cursorBar: LinearLayout = root.findViewById(R.id.cursor_bar)
     private val panelHost: FrameLayout = root.findViewById(R.id.panel_host)
@@ -79,7 +95,7 @@ class KeyboardController(
     private var autoCapCancelled = false
     private var isListening = false
     private var isTranscribing = false
-    private var micButton: View? = null
+    private val micButton: ImageView = root.findViewById(R.id.btn_mic)
     private var deleteJob: Runnable? = null
     private var transcribeJob: Job? = null
     private var activePopup: PopupWindow? = null
@@ -104,6 +120,10 @@ class KeyboardController(
     private enum class EmojiPanelMode { BROWSE, SEARCH }
 
     init {
+        hideBtn.setOnClickListener {
+            performHaptic()
+            hideKeyboard()
+        }
         settingsBtn.setOnClickListener {
             val intent = Intent(context, SettingsActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -111,10 +131,22 @@ class KeyboardController(
             context.startActivity(intent)
         }
         clipboardBtn.setOnClickListener { togglePanel(Panel.CLIPBOARD) }
-        emojiStripBtn.setOnClickListener {
-            mode = KeyboardLayout.Mode.EMOJI
-            togglePanel(Panel.EMOJI)
+        micButton.setOnClickListener {
+            performHaptic()
+            onMicTapped()
         }
+        // White glyph on the red recording disc, normal glyph otherwise.
+        micButton.imageTintList = ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_selected), intArrayOf()),
+            intArrayOf(color(R.color.key_text_on_action), color(R.color.key_text))
+        )
+        micButton.isSelected = isListening
+        splitBtn.setOnClickListener {
+            performHaptic()
+            prefs.splitKeyboard = !prefs.splitKeyboard
+            rebuildKeys()
+        }
+        statusText.useKeyFont()
         recorder.onBytes = { bytes ->
             mainHandler.post { onRecordingBytes(bytes) }
         }
@@ -198,10 +230,22 @@ class KeyboardController(
         rows[4].visibility = View.VISIBLE
         panelHost.visibility = if (panel != Panel.NONE) View.VISIBLE else View.GONE
         setPanelHeight(if (emojiSearchActive) SEARCH_PANEL_HEIGHT_DP else BROWSE_PANEL_HEIGHT_DP)
-        emojiStripBtn.visibility =
-            if (mode == KeyboardLayout.Mode.EMOJI || panel == Panel.EMOJI) View.GONE else View.VISIBLE
+        val wide = KeyboardMetrics.isWide(context)
+        val split = wide && prefs.splitKeyboard
+        splitBtn.visibility = if (wide) View.VISIBLE else View.GONE
+        splitBtn.setImageResource(if (split) R.drawable.ic_merge else R.drawable.ic_split)
+        splitBtn.contentDescription =
+            context.getString(if (split) R.string.cd_merge else R.string.cd_split)
+        val rowHeight = (KeyboardMetrics.rowHeightDp(wide, split) * density()).toInt()
+        rows.forEach { row ->
+            if (row.layoutParams.height != rowHeight) {
+                row.layoutParams = row.layoutParams.apply { height = rowHeight }
+            }
+        }
+        val gap = if (split) KeyboardMetrics.splitGapWeight(context) else 0f
 
-        val mapped: List<List<KeyDef>> = listOf(emptyList<KeyDef>()) + layout
+        val mapped: List<List<KeyDef>> = listOf(emptyList<KeyDef>()) +
+            if (split) layout.map { KeyboardMetrics.splitRow(it, gap) } else layout
         // Ask the app for the text once, not once per key: each ask is a
         // blocking call that the app answers on its UI thread.
         val uppercase = shouldUppercase()
@@ -227,88 +271,96 @@ class KeyboardController(
             for (i in 0 until row.childCount) {
                 val child = row.getChildAt(i)
                 val key = child.tag as? KeyDef ?: continue
-                when (child) {
-                    is Button -> child.text = displayLabel(key, uppercase)
-                    is ImageButton -> if (key.type == KeyType.SHIFT) {
-                        child.alpha = if (shiftState == ShiftState.OFF) 0.7f else 1f
-                    }
+                when (key.type) {
+                    KeyType.SHIFT, KeyType.ENTER -> styleKey(child, key, uppercase)
+                    else -> if (child is Button) child.text = displayLabel(key, uppercase)
                 }
             }
         }
     }
 
+    private fun density(): Float = context.resources.displayMetrics.density
+
+    private fun color(res: Int): Int = ContextCompat.getColor(context, res)
+
+    /** iOS-style label text: Inter regular, no Material button tracking or font padding. */
+    private fun TextView.useKeyFont() {
+        keyTypeface?.let { typeface = it }
+        letterSpacing = 0f
+        includeFontPadding = false
+    }
+
+    private fun themeDrawable(attr: Int): android.graphics.drawable.Drawable? {
+        val value = android.util.TypedValue()
+        if (!context.theme.resolveAttribute(attr, value, true) || value.resourceId == 0) return null
+        return ContextCompat.getDrawable(context, value.resourceId)
+    }
+
     private fun createKeyView(key: KeyDef, uppercase: Boolean): View {
-        val density = context.resources.displayMetrics.density
+        val density = density()
         val emojiSearchActive = isEmojiSearchActive()
         val params = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, key.weight)
 
-        val view: View = if (key.type == KeyType.MIC || key.type == KeyType.BACKSPACE || key.type == KeyType.SHIFT) {
+        if (key.type == KeyType.SPACER) {
+            return View(context).apply {
+                layoutParams = params
+                isClickable = false
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+        }
+
+        val wide = KeyboardMetrics.isWide(context)
+        val rowHeightDp = KeyboardMetrics.rowHeightDp(wide, wide && prefs.splitKeyboard)
+        val view: View = if (key.icon) {
             ImageButton(context).apply {
-                scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
-                setPadding((10 * density).toInt(), (8 * density).toInt(), (10 * density).toInt(), (8 * density).toInt())
-                setColorFilter(ContextCompat.getColor(context, R.color.key_text))
+                scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                val iconDp = if (key.type == KeyType.MODE_EMOJI) 23 else 22
+                val vPad = ((rowHeightDp - iconDp) / 2f * density).toInt()
+                setPadding((4 * density).toInt(), vPad, (4 * density).toInt(), vPad)
                 minimumWidth = 0
                 minimumHeight = 0
                 when (key.type) {
-                    KeyType.MIC -> {
-                        setImageResource(R.drawable.ic_mic)
-                        micButton = this
-                        isSelected = isListening
-                    }
                     KeyType.BACKSPACE -> setImageResource(R.drawable.ic_backspace)
-                    KeyType.SHIFT -> {
-                        setImageResource(R.drawable.ic_shift)
-                        alpha = if (shiftState == ShiftState.OFF) 0.7f else 1f
-                    }
+                    KeyType.MODE_EMOJI -> setImageResource(R.drawable.ic_emoji)
                     else -> Unit
                 }
+                imageTintList = ColorStateList.valueOf(color(R.color.key_text))
             }
         } else {
             Button(context).apply {
-                text = displayLabel(key, uppercase)
                 isAllCaps = false
+                useKeyFont()
                 textSize = when (key.type) {
-                    KeyType.SPACE -> 14f
-                    KeyType.MODE_123, KeyType.MODE_ABC, KeyType.MODE_SYMBOLS -> 13f
-                    KeyType.MODE_EMOJI -> 16f
-                    else -> 18f
+                    KeyType.CHAR -> if (wide && !prefs.splitKeyboard) 24f else 22f
+                    else -> 15f
                 }
-                setTextColor(ContextCompat.getColor(context, R.color.key_text))
+                setTextColor(color(R.color.key_text))
                 setPadding(0, 0, 0, 0)
                 stateListAnimator = null
                 elevation = 0f
                 minimumWidth = 0
                 minimumHeight = 0
+                isSingleLine = true
             }
         }
 
         view.tag = key
         view.layoutParams = params
-        val gap = (1.5f * density).toInt().coerceAtLeast(1)
-        val chrome = ContextCompat.getDrawable(
-            context,
-            when (key.type) {
-                KeyType.MIC -> R.drawable.key_background_mic
-                KeyType.ENTER -> R.drawable.key_background_action
-                KeyType.SHIFT, KeyType.BACKSPACE, KeyType.MODE_123, KeyType.MODE_ABC,
-                KeyType.MODE_SYMBOLS, KeyType.MODE_EMOJI ->
-                    R.drawable.key_background_special
-                else -> R.drawable.key_background
-            }
-        )
-        view.background = InsetDrawable(chrome, gap, 0, gap, 0)
+        styleKey(view, key, uppercase)
         view.contentDescription = when {
             emojiSearchActive && key.type == KeyType.CHAR -> "emoji-search-key-${key.label}"
             emojiSearchActive && key.type == KeyType.SPACE -> "emoji-search-space"
             emojiSearchActive && key.type == KeyType.BACKSPACE -> "emoji-search-backspace"
             key.type == KeyType.CHAR -> "key-${key.label}"
             key.type == KeyType.SPACE -> "key-space"
+            key.type == KeyType.MODE_EMOJI -> "key-emoji"
+            key.type == KeyType.SHIFT -> "key-shift"
+            key.type == KeyType.BACKSPACE -> "key-backspace"
             else -> view.contentDescription
         }
 
         when (key.type) {
             KeyType.BACKSPACE -> bindBackspace(view)
-            KeyType.MIC -> view.setOnClickListener { onMicTapped() }
             KeyType.SPACE -> if (emojiSearchActive) bindPressKey(view, key) else bindSpace(view, key)
             else -> {
                 val popups = resolvedPopups(key, uppercase)
@@ -320,6 +372,66 @@ class KeyboardController(
             }
         }
         return view
+    }
+
+    /**
+     * Cap colour, label and glyph for one key. Shift and return change with
+     * the shift state and the field, so they are restyled on every refresh.
+     */
+    private fun styleKey(view: View, key: KeyDef, uppercase: Boolean) {
+        val shiftActive = key.type == KeyType.SHIFT &&
+            (shiftState != ShiftState.OFF || (mode == KeyboardLayout.Mode.LETTERS && uppercase))
+        val enter = if (key.type == KeyType.ENTER) enterStyle() else null
+        val chrome = when (key.type) {
+            KeyType.ENTER -> if (enter?.second == true) R.drawable.key_background_action else R.drawable.key_background_special
+            KeyType.SHIFT -> if (shiftActive) R.drawable.key_background else R.drawable.key_background_special
+            KeyType.BACKSPACE, KeyType.MODE_123, KeyType.MODE_ABC,
+            KeyType.MODE_SYMBOLS, KeyType.MODE_EMOJI -> R.drawable.key_background_special
+            else -> R.drawable.key_background
+        }
+        val density = density()
+        val gapH = (KeyboardMetrics.KEY_GAP_H_DP / 2f * density).toInt()
+        val gapV = (KeyboardMetrics.KEY_GAP_V_DP / 2f * density).toInt()
+        // setBackground() replaces the padding with the inset's; keep the glyph padding.
+        val pad = intArrayOf(view.paddingLeft, view.paddingTop, view.paddingRight, view.paddingBottom)
+        view.background = InsetDrawable(ContextCompat.getDrawable(context, chrome), gapH, gapV, gapH, gapV)
+        view.setPadding(pad[0], pad[1], pad[2], pad[3])
+
+        when {
+            key.type == KeyType.SHIFT && view is ImageButton -> {
+                view.setImageResource(
+                    when {
+                        shiftState == ShiftState.LOCKED -> R.drawable.ic_caps_lock
+                        shiftActive -> R.drawable.ic_shift_on
+                        else -> R.drawable.ic_shift
+                    }
+                )
+                view.imageTintList = ColorStateList.valueOf(color(R.color.key_text))
+            }
+            key.type == KeyType.ENTER && view is Button && enter != null -> {
+                view.text = enter.first
+                view.setTextColor(color(if (enter.second) R.color.key_text_on_action else R.color.key_text))
+            }
+            view is Button -> view.text = displayLabel(key, uppercase)
+        }
+    }
+
+    /** iOS-style return key: the field's action word, blue when it submits. */
+    private fun enterStyle(): Pair<String, Boolean> {
+        val info = editorInfoProvider()
+        val imeOptions = info?.imeOptions ?: 0
+        val inputType = info?.inputType ?: 0
+        if (TypingRules.enterAction(imeOptions, inputType, prefs.enterNewLine) != EnterAction.EDITOR_ACTION) {
+            return context.getString(R.string.key_return) to false
+        }
+        return when (imeOptions and EditorInfo.IME_MASK_ACTION) {
+            EditorInfo.IME_ACTION_GO -> context.getString(R.string.key_go) to true
+            EditorInfo.IME_ACTION_SEARCH -> context.getString(R.string.key_search) to true
+            EditorInfo.IME_ACTION_SEND -> context.getString(R.string.key_send) to true
+            EditorInfo.IME_ACTION_DONE -> context.getString(R.string.key_done) to true
+            EditorInfo.IME_ACTION_NEXT -> context.getString(R.string.key_next) to false
+            else -> context.getString(R.string.key_return) to false
+        }
     }
 
     private fun resolvedPopups(key: KeyDef, uppercase: Boolean = shouldUppercase()): List<String> {
@@ -337,12 +449,7 @@ class KeyboardController(
     private fun displayLabel(key: KeyDef, uppercase: Boolean): String {
         return when (key.type) {
             KeyType.CHAR -> if (uppercase) key.shiftLabel.ifEmpty { key.label.uppercase() } else key.label
-            KeyType.SPACE -> "space"
-            KeyType.SHIFT -> when (shiftState) {
-                ShiftState.LOCKED -> "⇪"
-                ShiftState.ONCE -> "⇧"
-                ShiftState.OFF -> "⇧"
-            }
+            KeyType.SPACE -> context.getString(R.string.key_space)
             else -> key.label
         }
     }
@@ -494,7 +601,7 @@ class KeyboardController(
                 closePanel()
                 rebuildKeys()
             }
-            KeyType.BACKSPACE, KeyType.MIC -> Unit
+            KeyType.BACKSPACE, KeyType.SPACER -> Unit
         }
         if (autoCapCancelled) {
             autoCapCancelled = false
@@ -642,7 +749,6 @@ class KeyboardController(
             child.getLocationOnScreen(loc)
             val hit = rawX >= loc[0] && rawX <= loc[0] + child.width
             child.isSelected = hit
-            child.alpha = if (hit) 1f else 0.55f
             if (hit) found = i
         }
         return found
@@ -658,18 +764,36 @@ class KeyboardController(
         val popupContent = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding((8 * density).toInt(), (8 * density).toInt(), (8 * density).toInt(), (8 * density).toInt())
-            setBackgroundColor(ContextCompat.getColor(context, R.color.keyboard_bg))
+            background = GradientDrawable().apply {
+                setColor(color(R.color.popup_bg))
+                cornerRadius = 10f * density
+            }
             elevation = 6f * density
         }
 
         labels.forEach { label ->
             val btn = TextView(context).apply {
                 text = label
-                textSize = 18f
+                textSize = 22f
                 gravity = Gravity.CENTER
-                setTextColor(ContextCompat.getColor(context, R.color.key_text))
-                setPadding((14 * density).toInt(), (10 * density).toInt(), (14 * density).toInt(), (10 * density).toInt())
-                background = ContextCompat.getDrawable(context, R.drawable.key_background)
+                useKeyFont()
+                // iOS accent picker: the option under the finger turns blue with a white glyph.
+                setTextColor(
+                    ColorStateList(
+                        arrayOf(intArrayOf(android.R.attr.state_selected), intArrayOf()),
+                        intArrayOf(color(R.color.key_text_on_action), color(R.color.key_text))
+                    )
+                )
+                setPadding((10 * density).toInt(), (6 * density).toInt(), (10 * density).toInt(), (6 * density).toInt())
+                background = StateListDrawable().apply {
+                    addState(
+                        intArrayOf(android.R.attr.state_selected),
+                        GradientDrawable().apply {
+                            setColor(color(R.color.popup_highlight))
+                            cornerRadius = 6f * density
+                        }
+                    )
+                }
                 isClickable = true
                 isFocusable = false
             }
@@ -817,7 +941,7 @@ class KeyboardController(
             return
         }
         isListening = true
-        micButton?.isSelected = true
+        micButton.isSelected = true
         setStatus(context.getString(R.string.status_listening), warning = false, showStatus = true)
         performHaptic()
     }
@@ -835,7 +959,7 @@ class KeyboardController(
     private fun stopAndTranscribe() {
         if (!isListening) return
         isListening = false
-        micButton?.isSelected = false
+        micButton.isSelected = false
         isTranscribing = true
         setStatus(context.getString(R.string.status_transcribing), warning = false, showStatus = true)
 
@@ -880,7 +1004,7 @@ class KeyboardController(
     private fun cancelCurrentRecording() {
         isListening = false
         isTranscribing = false
-        micButton?.isSelected = false
+        micButton.isSelected = false
         recorder.cancel()
         recorder.onSegmentFile = null
         recorder.onError = null
@@ -963,10 +1087,21 @@ class KeyboardController(
                     }
                 }
                 gravity = Gravity.CENTER
-                setTextColor(ContextCompat.getColor(context, R.color.key_text))
-                textSize = 14f
-                setPadding((10 * density).toInt(), 0, (10 * density).toInt(), 0)
+                setTextColor(color(R.color.key_text))
+                textSize = 16f
+                useKeyFont()
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                setPadding((8 * density).toInt(), 0, (8 * density).toInt(), 0)
+                background = themeDrawable(android.R.attr.selectableItemBackground)
                 setOnClickListener { applySuggestion(item) }
+            }
+            if (suggestionRow.childCount > 0) {
+                // Hairline divider between suggestions, like the iOS predictive bar.
+                suggestionRow.addView(
+                    View(context).apply { setBackgroundColor(color(R.color.suggestion_divider)) },
+                    LinearLayout.LayoutParams((1 * density).toInt().coerceAtLeast(1), (20 * density).toInt())
+                )
             }
             suggestionRow.addView(
                 chip,

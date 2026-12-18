@@ -45,7 +45,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="8dp"
-            android:textColor="@color/key_text_secondary"
+            android:textColor="@color/on_surface_secondary"
             android:textSize="13sp" />
 
         <TextView
@@ -54,7 +54,7 @@
             android:layout_height="wrap_content"
             android:layout_marginBottom="8dp"
             android:text="@string/model_language_help"
-            android:textColor="@color/key_text_secondary"
+            android:textColor="@color/on_surface_secondary"
             android:textSize="13sp" />
 
         <TextView
@@ -62,7 +62,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="8dp"
-            android:textColor="@color/key_text_secondary"
+            android:textColor="@color/on_surface_secondary"
             android:textSize="14sp" />
 
         <TextView
@@ -70,7 +70,7 @@
             android:layout_height="wrap_content"
             android:layout_marginBottom="8dp"
             android:text="@string/model_help"
-            android:textColor="@color/key_text_secondary"
+            android:textColor="@color/on_surface_secondary"
             android:textSize="13sp" />
 
         <ProgressBar
@@ -118,7 +118,7 @@
             android:autoLink="web"
             android:linksClickable="true"
             android:text="@string/sherpa_models_docs"
-            android:textColor="@color/key_text_secondary"
+            android:textColor="@color/on_surface_secondary"
             android:textSize="13sp" />
 
         <Button
@@ -137,6 +137,54 @@
             android:textColor="@color/on_surface"
             android:textSize="18sp"
             android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="@string/pref_theme"
+            android:textColor="@color/on_surface"
+            android:textSize="14sp" />
+
+        <RadioGroup
+            android:id="@+id/theme_group"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:orientation="horizontal">
+
+            <RadioButton
+                android:id="@+id/theme_system"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/pref_theme_system"
+                android:textColor="@color/on_surface" />
+
+            <RadioButton
+                android:id="@+id/theme_light"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/pref_theme_light"
+                android:textColor="@color/on_surface" />
+
+            <RadioButton
+                android:id="@+id/theme_dark"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/pref_theme_dark"
+                android:textColor="@color/on_surface" />
+        </RadioGroup>
+
+        <androidx.appcompat.widget.SwitchCompat
+            android:id="@+id/switch_split"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingVertical="8dp"
+            android:text="@string/pref_split"
+            android:textColor="@color/on_surface" />
 
         <androidx.appcompat.widget.SwitchCompat
             android:id="@+id/switch_haptic"

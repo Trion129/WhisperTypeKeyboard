@@ -34,6 +34,17 @@ class Prefs(context: Context) {
         get() = prefs.getBoolean(KEY_ENTER_NEW_LINE, false)
         set(value) = prefs.edit().putBoolean(KEY_ENTER_NEW_LINE, value).apply()
 
+    /** Keyboard colours: [THEME_SYSTEM], [THEME_LIGHT] or [THEME_DARK]. */
+    var keyboardTheme: String
+        get() = prefs.getString(KEY_KEYBOARD_THEME, THEME_SYSTEM)
+            ?.takeIf { it in THEMES } ?: THEME_SYSTEM
+        set(value) = prefs.edit().putString(KEY_KEYBOARD_THEME, value).apply()
+
+    /** On wide screens, split the keys into two thumb halves (iPad-style). */
+    var splitKeyboard: Boolean
+        get() = prefs.getBoolean(KEY_SPLIT_KEYBOARD, false)
+        set(value) = prefs.edit().putBoolean(KEY_SPLIT_KEYBOARD, value).apply()
+
     var activeModelId: String
         get() = prefs.getString(KEY_ACTIVE_MODEL_ID, "") ?: ""
         set(value) = prefs.edit().putString(KEY_ACTIVE_MODEL_ID, value).apply()
@@ -91,6 +102,13 @@ class Prefs(context: Context) {
         const val KEY_ACTIVE_MODEL_ID = "active_model_id"
         const val KEY_TRANSCRIPTION_LANGUAGE = "transcription_language"
         const val KEY_EMOJI_RECENTS = "emoji_recents"
+        const val KEY_KEYBOARD_THEME = "keyboard_theme"
+        const val KEY_SPLIT_KEYBOARD = "split_keyboard"
+
+        const val THEME_SYSTEM = "system"
+        const val THEME_LIGHT = "light"
+        const val THEME_DARK = "dark"
+        val THEMES = listOf(THEME_SYSTEM, THEME_LIGHT, THEME_DARK)
 
         // Legacy key from the RTranslator pipeline; only referenced by migrate().
         private const val KEY_MODEL_SOURCE = "model_source"

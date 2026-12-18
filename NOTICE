@@ -53,3 +53,11 @@ loaded by sherpa-onnx at run time to find speech pauses:
   Licensed under the MIT License
   Model file from the sherpa-onnx asr-models release, SHA-256
   9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6
+
+The Inter typeface (Regular) is bundled as app/src/main/res/font/inter_regular.ttf
+for the keyboard's key labels:
+  https://github.com/rsms/inter (release v4.1, extras/ttf/Inter-Regular.ttf)
+  Copyright (c) 2016 The Inter Project Authors
+  Licensed under the SIL Open Font License, Version 1.1; the full license
+  ships in the app as assets/licenses/Inter-OFL.txt
+  SHA-256 40d692fce188e4471e2b3cba937be967878f631ad3ebbbdcd587687c7ebe0c82
