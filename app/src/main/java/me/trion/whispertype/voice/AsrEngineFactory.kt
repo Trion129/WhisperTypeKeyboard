@@ -17,6 +17,13 @@ object AsrEngineFactory {
                 tokensPath = model.file(layout.tokens).absolutePath,
                 numThreads = numThreads,
             )
+            is ModelLayout.StreamingTransducer -> SherpaStreamingEngine(
+                encoderPath = model.file(layout.encoder).absolutePath,
+                decoderPath = model.file(layout.decoder).absolutePath,
+                joinerPath = model.file(layout.joiner).absolutePath,
+                tokensPath = model.file(layout.tokens).absolutePath,
+                numThreads = numThreads,
+            )
             is ModelLayout.Canary -> SherpaCanaryEngine(
                 encoderPath = model.file(layout.encoder).absolutePath,
                 decoderPath = model.file(layout.decoder).absolutePath,

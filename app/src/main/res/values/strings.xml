@@ -70,4 +70,5 @@
     <string name="cursor_right">⟩</string>
     <string name="cursor_word_right">word ⟩</string>
 
+    <string name="status_loading_voice_model">Loading voice model… keep talking</string>
 </resources>

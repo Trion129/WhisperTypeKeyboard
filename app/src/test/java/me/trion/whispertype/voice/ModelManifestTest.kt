@@ -76,6 +76,31 @@ class ModelManifestTest {
     }
 
     @Test
+    fun `streaming transducer manifest round trips with its joiner role`() {
+        val dir = temp.newFolder("streaming")
+        val spec = ModelSpec(
+            id = ModelCatalog.NEMOTRON_STREAMING_ID,
+            title = "Nemotron Streaming",
+            approxSizeMb = 663,
+            layout = ModelLayout.StreamingTransducer("encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt"),
+            languagePolicy = LanguagePolicy.Fixed("en", "English"),
+            artifacts = listOf(
+                ModelArtifact("encoder.int8.onnx", ""),
+                ModelArtifact("decoder.int8.onnx", ""),
+                ModelArtifact("joiner.int8.onnx", ""),
+                ModelArtifact("tokens.txt", ""),
+            ),
+        )
+
+        ModelManifest.write(dir, spec, "generation-streaming")
+        val json = JSONObject(File(dir, ModelManifest.FILE_NAME).readText())
+
+        assertEquals("streaming_transducer", json.getString("backend"))
+        assertEquals("joiner.int8.onnx", json.getJSONObject("files").getString("joiner"))
+        assertEquals(spec, ModelManifest.read(dir).spec)
+    }
+
+    @Test
     fun `canary manifest round trips with a selectable language policy`() {
         val dir = temp.newFolder("canary")
         val spec = ModelSpec(
