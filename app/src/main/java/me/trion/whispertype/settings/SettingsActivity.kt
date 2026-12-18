@@ -94,10 +94,34 @@ class SettingsActivity : AppCompatActivity() {
             override fun onNothingSelected(parent: AdapterView<*>?) = Unit
         }
 
+        val hapticLabel = findViewById<TextView>(R.id.haptic_level_label)
+        val hapticLevel = findViewById<android.widget.SeekBar>(R.id.haptic_level)
+        val hapticNames = resources.getStringArray(R.array.haptic_levels)
+        val preview = me.trion.whispertype.ime.KeyHaptics(this)
+        fun showLevel(level: Int) {
+            hapticLabel.text = getString(R.string.pref_haptic_level, hapticNames[level])
+        }
         findViewById<androidx.appcompat.widget.SwitchCompat>(R.id.switch_haptic).apply {
             isChecked = prefs.haptic
-            setOnCheckedChangeListener { _, checked -> prefs.haptic = checked }
+            hapticLevel.isEnabled = prefs.haptic
+            setOnCheckedChangeListener { _, checked ->
+                prefs.haptic = checked
+                hapticLevel.isEnabled = checked
+            }
         }
+        hapticLevel.progress = prefs.hapticLevel
+        showLevel(prefs.hapticLevel)
+        hapticLevel.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(bar: android.widget.SeekBar, progress: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                prefs.hapticLevel = progress
+                showLevel(progress)
+                preview.play(progress) // feel each step while sliding
+            }
+
+            override fun onStartTrackingTouch(bar: android.widget.SeekBar) = Unit
+            override fun onStopTrackingTouch(bar: android.widget.SeekBar) = Unit
+        })
         findViewById<androidx.appcompat.widget.SwitchCompat>(R.id.switch_auto_space).apply {
             isChecked = prefs.autoSpace
             setOnCheckedChangeListener { _, checked -> prefs.autoSpace = checked }
