@@ -156,4 +156,18 @@ class TypingRulesTest {
         assertEquals(2, TypingRules.previousGraphemeLength("e\u0301"))
         assertEquals(1, TypingRules.previousGraphemeLength("é"))
     }
+
+    @Test
+    fun `a swiped word gets a space after words and punctuation`() {
+        assertTrue(TypingRules.needsSpaceBeforeWord('o'))
+        assertTrue(TypingRules.needsSpaceBeforeWord('.'))
+        assertTrue(TypingRules.needsSpaceBeforeWord(','))
+    }
+
+    @Test
+    fun `a swiped word gets no space after a space, line break, bracket or quote`() {
+        for (c in listOf(' ', '\n', '(', '"', '\'', '“', '@', '#', '/', '-')) {
+            assertFalse("after '$c'", TypingRules.needsSpaceBeforeWord(c))
+        }
+    }
 }

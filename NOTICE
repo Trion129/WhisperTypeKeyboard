@@ -53,3 +53,11 @@ loaded by sherpa-onnx at run time to find speech pauses:
   Licensed under the MIT License
   Model file from the sherpa-onnx asr-models release, SHA-256
   9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6
+
+Swipe typing (app/src/main/java/me/trion/whispertype/ime/SwipeDecoder.kt) is
+an original implementation of the SHARK2 method (Zhai & Kristensson, 2004),
+following the design of FlorisBoard's StatisticalGlideTypingClassifier
+(Apache License 2.0, https://github.com/florisboard/florisboard) and the
+write-up in AnySoftKeyboard pull request #1870
+(https://github.com/AnySoftKeyboard/AnySoftKeyboard/pull/1870). No code from
+either project is included.
