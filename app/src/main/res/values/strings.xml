@@ -70,4 +70,5 @@
     <string name="cursor_right">⟩</string>
     <string name="cursor_word_right">word ⟩</string>
 
+    <string name="status_dictation_dropped">Dictation not typed: you switched to another field</string>
 </resources>
