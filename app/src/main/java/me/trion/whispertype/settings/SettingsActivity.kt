@@ -48,8 +48,7 @@ class SettingsActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_settings)
-        supportActionBar?.setDisplayHomeAsUpEnabled(true)
-        supportActionBar?.title = getString(R.string.settings_title)
+        setUpPages(savedInstanceState)
 
         prefs = Prefs(this)
         downloader = ModelDownloader(this)
@@ -136,6 +135,53 @@ class SettingsActivity : AppCompatActivity() {
         refreshModelPicker(prefs.activeModelId)
 
         refreshUi()
+    }
+
+    /** Section rows on the main page, the page each opens, and its title. */
+    private val pages = listOf(
+        Triple(R.id.row_typing, R.id.page_typing, R.string.settings_typing),
+        Triple(R.id.row_voice, R.id.page_voice, R.string.settings_voice),
+        Triple(R.id.row_privacy, R.id.page_privacy, R.string.settings_privacy),
+    )
+
+    /** The open page's view id; 0 for the main list. */
+    private var openPage = 0
+
+    /** Back (gesture or button) on a section page returns to the main list. */
+    private val backToMain = object : androidx.activity.OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() = showPage(0)
+    }
+
+    private fun setUpPages(saved: Bundle?) {
+        val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull().orEmpty()
+        findViewById<TextView>(R.id.settings_version).text = getString(R.string.settings_version, version)
+        for ((row, page, _) in pages) findViewById<android.view.View>(row).setOnClickListener { showPage(page) }
+        findViewById<android.view.View>(R.id.settings_back).setOnClickListener { showPage(0) }
+        onBackPressedDispatcher.addCallback(this, backToMain)
+        val restored = saved?.getInt(KEY_PAGE) ?: 0
+        showPage(if (pages.any { it.second == restored }) restored else 0)
+    }
+
+    private fun showPage(page: Int) {
+        openPage = page
+        val gone = android.view.View.GONE
+        val visible = android.view.View.VISIBLE
+        findViewById<android.view.View>(R.id.page_main).visibility = if (page == 0) visible else gone
+        for ((_, id, _) in pages) findViewById<android.view.View>(id).visibility = if (id == page) visible else gone
+        val title = pages.firstOrNull { it.second == page }?.third ?: R.string.settings_title
+        findViewById<TextView>(R.id.settings_title).setText(title)
+        findViewById<android.view.View>(R.id.settings_back).visibility = if (page == 0) gone else visible
+        backToMain.isEnabled = page != 0
+        findViewById<android.widget.ScrollView>(R.id.settings_scroll).scrollTo(0, 0)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(KEY_PAGE, openPage)
+    }
+
+    private companion object {
+        const val KEY_PAGE = "settings_page"
     }
 
     override fun onSupportNavigateUp(): Boolean {
