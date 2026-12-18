@@ -14,6 +14,19 @@ class Prefs(context: Context) {
         get() = prefs.getBoolean(KEY_HAPTIC, true)
         set(value) = prefs.edit().putBoolean(KEY_HAPTIC, value).apply()
 
+    /** Clipboard history retention: [CLIPBOARD_OFF], [CLIPBOARD_HOUR], [CLIPBOARD_DAY] or [CLIPBOARD_FOREVER]. */
+    var clipboardHistory: String
+        get() = prefs.getString(KEY_CLIPBOARD_HISTORY, CLIPBOARD_HOUR)?.takeIf { it in CLIPBOARD_OPTIONS } ?: CLIPBOARD_HOUR
+        set(value) = prefs.edit().putString(KEY_CLIPBOARD_HISTORY, value).apply()
+
+    /** How long clipboard items are kept; null = until cleared, 0 = history off. */
+    fun clipboardMaxAgeMs(): Long? = when (clipboardHistory) {
+        CLIPBOARD_OFF -> 0L
+        CLIPBOARD_DAY -> 24 * 3_600_000L
+        CLIPBOARD_FOREVER -> null
+        else -> 3_600_000L
+    }
+
     var autoSpace: Boolean
         get() = prefs.getBoolean(KEY_AUTO_SPACE, true)
         set(value) = prefs.edit().putBoolean(KEY_AUTO_SPACE, value).apply()
@@ -91,6 +104,12 @@ class Prefs(context: Context) {
         const val KEY_ACTIVE_MODEL_ID = "active_model_id"
         const val KEY_TRANSCRIPTION_LANGUAGE = "transcription_language"
         const val KEY_EMOJI_RECENTS = "emoji_recents"
+        const val KEY_CLIPBOARD_HISTORY = "clipboard_history"
+        const val CLIPBOARD_OFF = "off"
+        const val CLIPBOARD_HOUR = "1h"
+        const val CLIPBOARD_DAY = "1d"
+        const val CLIPBOARD_FOREVER = "forever"
+        val CLIPBOARD_OPTIONS = listOf(CLIPBOARD_OFF, CLIPBOARD_HOUR, CLIPBOARD_DAY, CLIPBOARD_FOREVER)
 
         // Legacy key from the RTranslator pipeline; only referenced by migrate().
         private const val KEY_MODEL_SOURCE = "model_source"

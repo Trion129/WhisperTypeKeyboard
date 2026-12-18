@@ -14,13 +14,18 @@ sealed class CaptureResult {
     object Ignored : CaptureResult()
 }
 
+/**
+ * Clipboard history. Items older than [maxAgeMs] (when given) are dropped and
+ * deleted from the file, so a copied code or password does not linger.
+ */
 class ClipboardStore(private val file: File) {
-    fun snapshot(): List<ClipItem> = load()
+    fun snapshot(nowMs: Long = System.currentTimeMillis(), maxAgeMs: Long? = null): List<ClipItem> =
+        loadFresh(nowMs, maxAgeMs)
 
-    fun capture(text: String, nowMs: Long): CaptureResult {
+    fun capture(text: String, nowMs: Long, maxAgeMs: Long? = null): CaptureResult {
         val trimmed = text.trim()
         if (trimmed.isEmpty() || trimmed.length > MAX_CHARS) return CaptureResult.Ignored
-        val current = load().toMutableList()
+        val current = loadFresh(nowMs, maxAgeMs).toMutableList()
         if (current.firstOrNull()?.text == trimmed) return CaptureResult.Ignored
         current.add(0, ClipItem(id = UUID.randomUUID().toString(), text = trimmed, createdAtMs = nowMs))
         val capped = current.take(MAX_ITEMS)
@@ -35,6 +40,15 @@ class ClipboardStore(private val file: File) {
 
     fun clear() {
         save(emptyList())
+    }
+
+    /** Loads the history and deletes expired items from disk. */
+    private fun loadFresh(nowMs: Long, maxAgeMs: Long?): List<ClipItem> {
+        val items = load()
+        if (maxAgeMs == null) return items
+        val fresh = items.filter { nowMs - it.createdAtMs in 0..maxAgeMs }
+        if (fresh.size != items.size) save(fresh)
+        return fresh
     }
 
     private fun load(): List<ClipItem> {

@@ -70,4 +70,14 @@
     <string name="cursor_right">⟩</string>
     <string name="cursor_word_right">word ⟩</string>
 
+    <string name="pref_clipboard_history">Clipboard history</string>
+    <string-array name="clipboard_history_options">
+        <item>Off</item>
+        <item>Keep 1 hour</item>
+        <item>Keep 1 day</item>
+        <item>Keep until cleared</item>
+    </string-array>
+    <string name="btn_clear_clipboard">Clear clipboard history</string>
+    <string name="confirm_clear_clipboard">Delete the keyboard\'s clipboard history?</string>
+    <string name="cleared_clipboard">Clipboard history cleared</string>
 </resources>
