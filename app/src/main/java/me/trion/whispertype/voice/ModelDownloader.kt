@@ -123,6 +123,12 @@ class ModelDownloader(private val context: Context) {
         private const val METADATA_TAIL_BYTES = 64 * 1024L
         private fun directoryNameForModel(id: String): String =
             if (id == ModelCatalog.IMPORT_ID) id else "downloaded-$id"
+        /** A pre-"downloaded-" folder exists for [id] and the current one does not. */
+        internal fun needsLegacyCatalogMigration(modelsDir: File, id: String): Boolean =
+            id != ModelCatalog.IMPORT_ID &&
+                !File(modelsDir, directoryNameForModel(id)).exists() &&
+                File(modelsDir, id).isDirectory
+
         private fun migrateLegacyCatalogDirectory(modelsDir: File, id: String, directory: File) {
             if (id == ModelCatalog.IMPORT_ID) return
             val legacyDirectory = File(modelsDir, id)
@@ -202,7 +208,10 @@ class ModelDownloader(private val context: Context) {
             if (id.isBlank() || '/' in id || '\\' in id || id == "." || id == "..") return null
             if (id != ModelCatalog.IMPORT_ID && ModelCatalog.byId(id) == null) return null
             val directory = File(modelsDir, directoryNameForModel(id))
-            if (id != ModelCatalog.IMPORT_ID) {
+            // withModelMutation unloads every loaded model, so only take it when a
+            // legacy folder really has to move. Taking it on every lookup made each
+            // ensureLoaded() reload the model (per segment, and on every keyboard open).
+            if (needsLegacyCatalogMigration(modelsDir, id)) {
                 LocalAsrEngine.withModelMutation {
                     migrateLegacyCatalogDirectory(modelsDir, id, directory)
                 }
