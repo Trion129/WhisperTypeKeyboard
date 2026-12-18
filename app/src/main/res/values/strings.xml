@@ -73,4 +73,5 @@
     <string name="btn_clear_learned">Clear learned words</string>
     <string name="confirm_clear_learned">Delete every word the keyboard has learned from your typing?</string>
     <string name="cleared_learned">Learned words cleared</string>
+    <string name="pref_autofill">Password manager suggestions (e.g. Bitwarden)</string>
 </resources>

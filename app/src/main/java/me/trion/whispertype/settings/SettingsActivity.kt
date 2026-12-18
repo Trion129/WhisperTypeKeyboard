@@ -116,6 +116,12 @@ class SettingsActivity : AppCompatActivity() {
                 .setNegativeButton(android.R.string.cancel, null)
                 .show()
         }
+        findViewById<androidx.appcompat.widget.SwitchCompat>(R.id.switch_autofill).apply {
+            isChecked = prefs.autofillSuggestions
+            // Inline suggestions need Android 11.
+            isEnabled = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R
+            setOnCheckedChangeListener { _, checked -> prefs.autofillSuggestions = checked }
+        }
         findViewById<androidx.appcompat.widget.SwitchCompat>(R.id.switch_double_space).apply {
             isChecked = prefs.doubleSpacePeriod
             setOnCheckedChangeListener { _, checked -> prefs.doubleSpacePeriod = checked }
