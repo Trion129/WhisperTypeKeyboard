@@ -53,3 +53,11 @@ loaded by sherpa-onnx at run time to find speech pauses:
   Licensed under the MIT License
   Model file from the sherpa-onnx asr-models release, SHA-256
   9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6
+
+NVIDIA Nemotron Speech Streaming 0.6B (English) weights are licensed under the
+NVIDIA Open Model License; downloaded on demand, not bundled:
+  https://huggingface.co/nvidia/nemotron-speech-streaming-en-0.6b
+  https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/
+  sherpa-onnx INT8 streaming export (560 ms chunks), mirrored by the sherpa-onnx
+  maintainer, pinned revision 52056fdc070914a48dcd68b31b44d6a6f5b85902:
+  https://huggingface.co/csukuangfj2/sherpa-onnx-nemotron-speech-streaming-en-0.6b-560ms-int8-2026-04-25
