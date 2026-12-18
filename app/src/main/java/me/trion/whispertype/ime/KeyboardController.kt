@@ -548,7 +548,15 @@ class KeyboardController(
             lastSpaceAt = 0L
         } else {
             learnCurrentWord()
-            ic.commitText(" ", 1)
+            if (TypingRules.shouldCapitalizeLoneI(before, fieldVariation())) {
+                // "i" on its own is the pronoun: "i " becomes "I ".
+                ic.beginBatchEdit()
+                ic.deleteSurroundingText(1, 0)
+                ic.commitText("I ", 1)
+                ic.endBatchEdit()
+            } else {
+                ic.commitText(" ", 1)
+            }
             lastSpaceAt = now
         }
         refreshSuggestions()
