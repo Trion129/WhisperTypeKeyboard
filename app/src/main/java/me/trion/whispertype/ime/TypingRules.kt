@@ -9,6 +9,28 @@ enum class FieldVariation { NORMAL, URI, EMAIL, PASSWORD, NUMBER, RAW }
 enum class EnterAction { EDITOR_ACTION, NEW_LINE, KEY_EVENT }
 
 object TypingRules {
+    /**
+     * Any password field, including numeric PINs (TYPE_NUMBER_VARIATION_PASSWORD).
+     * Nothing typed in one may be learned, suggested or remembered.
+     */
+    fun isPasswordField(inputType: Int): Boolean {
+        val variation = inputType and InputType.TYPE_MASK_VARIATION
+        return when (inputType and InputType.TYPE_MASK_CLASS) {
+            InputType.TYPE_CLASS_TEXT -> variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+                variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
+                variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
+            InputType.TYPE_CLASS_NUMBER -> variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            else -> false
+        }
+    }
+
+    /** False for password fields and fields that ask for no suggestions (codes, usernames, ...). */
+    fun suggestionsAllowed(inputType: Int): Boolean {
+        if (isPasswordField(inputType)) return false
+        val text = inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_TEXT
+        return !(text && inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS != 0)
+    }
+
     fun fieldVariation(inputType: Int): FieldVariation {
         val cls = inputType and InputType.TYPE_MASK_CLASS
         if (cls == InputType.TYPE_NULL) return FieldVariation.RAW
@@ -40,6 +62,17 @@ object TypingRules {
      */
     fun needsSpaceBeforeWord(previous: Char): Boolean =
         !previous.isWhitespace() && previous !in "([{\"'“‘@#/-_"
+
+    /**
+     * A second space should become ". " only right after the first one: the
+     * text must end in exactly one space preceded by a letter or digit.
+     * Checking only the time since the last space turned fast typing like
+     * "to be" (space, t, o, space within 500 ms) into "t. Be".
+     */
+    fun shouldDoubleSpacePeriod(textBeforeCursor: String, variation: FieldVariation): Boolean {
+        if (!textBeforeCursor.endsWith(' ') || textBeforeCursor.endsWith("  ")) return false
+        return shouldAutoPeriod(textBeforeCursor.dropLast(1), variation)
+    }
 
     fun shouldSentenceCap(textBeforeCursor: String, variation: FieldVariation): Boolean {
         if (variation != FieldVariation.NORMAL) return false

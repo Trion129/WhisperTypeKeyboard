@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and older (Auto Backup / adb backup): same exclusions as
+     data_extraction_rules.xml. -->
+<full-backup-content>
+    <exclude domain="file" path="unigrams.json" />
+    <exclude domain="file" path="clipboard.json" />
+    <exclude domain="file" path="models/" />
+</full-backup-content>
