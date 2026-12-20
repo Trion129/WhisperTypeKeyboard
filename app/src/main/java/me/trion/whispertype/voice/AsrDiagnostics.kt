@@ -39,10 +39,17 @@ object AsrDiagnostics {
     private const val SILENCE_THRESHOLD = 50.0 / 32768.0
     private const val VOICED_THRESHOLD = 0.01
 
-    fun enabled(context: Context): Boolean =
-        runCatching {
+    /**
+     * Debuggable builds only: release builds never copy recordings, whatever
+     * the global setting says (it can be set by anyone with adb access).
+     */
+    fun enabled(context: Context): Boolean {
+        val debuggable = context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
+        if (!debuggable) return false
+        return runCatching {
             Settings.Global.getInt(context.contentResolver, SETTING, 0) == 1
         }.getOrDefault(false)
+    }
 
     /**
      * Called by [LocalAsrEngine.transcribeWav] right after the wav is written:

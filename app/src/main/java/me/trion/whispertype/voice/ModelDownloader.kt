@@ -114,6 +114,8 @@ class ModelDownloader(private val context: Context) {
         .connectTimeout(60, TimeUnit.SECONDS)
         .readTimeout(0, TimeUnit.SECONDS)
         .writeTimeout(60, TimeUnit.SECONDS)
+        // Never follow an https -> http redirect (cleartext is also off app-wide).
+        .followSslRedirects(false)
         .build()
         const val MSG_IMPORT_READ = "Could not read the selected file"
         const val MSG_IMPORT_INVALID = "Invalid model package"
