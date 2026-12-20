@@ -24,6 +24,11 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      # Caches the Gradle distribution and dependencies so a burst of
+      # merges does not re-download everything (Maven Central rate-limits
+      # with 429s). Only main writes the cache; other branches read it.
+      - uses: gradle/actions/setup-gradle@v4
+
       - uses: android-actions/setup-android@v3
         with:
           # Action default (`tools platform-tools`) fails: the obsolete
