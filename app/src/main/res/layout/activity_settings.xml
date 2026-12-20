@@ -436,6 +436,22 @@
                     style="@style/SettingsSwitch"
                     android:text="@string/pref_incognito" />
 
+                <View style="@style/SettingsDivider" />
+
+                <androidx.appcompat.widget.SwitchCompat
+                    android:id="@+id/switch_autofill"
+                    style="@style/SettingsSwitch"
+                    android:text="@string/pref_autofill" />
+
+                <View style="@style/SettingsDivider" />
+
+                <Button
+                    android:id="@+id/btn_clear_learned"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_margin="12dp"
+                    android:text="@string/btn_clear_learned" />
+
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
         </LinearLayout>

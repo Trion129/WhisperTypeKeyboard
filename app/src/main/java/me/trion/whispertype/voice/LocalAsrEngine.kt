@@ -39,7 +39,9 @@ class LocalAsrEngine(private val context: Context) {
         ) return null
         if (engine != null) release()
         return try {
+            val started = android.os.SystemClock.elapsedRealtime()
             engine = AsrEngineFactory.create(model, language)
+            Log.i("WhisperType", "Loaded model $id in ${android.os.SystemClock.elapsedRealtime() - started} ms")
             loadedModelId = id
             loadedLanguage = language
             loadedGeneration = model.generation
