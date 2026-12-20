@@ -1,6 +1,7 @@
 package me.trion.whispertype.voice
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -82,6 +83,19 @@ class ModelCatalogTest {
             assertTrue(artifact.url.contains("/resolve/${spec.revision}/"))
             assertNotNull(artifact.sizeBytes)
             assertEquals(64, artifact.sha256?.length)
+        }
+    }
+
+    @Test
+    fun `every catalog artifact is pinned to a commit and checksummed`() {
+        for (spec in ModelCatalog.entries) {
+            assertTrue(spec.id, spec.revision.isNotBlank())
+            spec.artifacts.forEach { artifact ->
+                assertTrue(artifact.url, artifact.url.startsWith("https://"))
+                assertFalse(artifact.url, artifact.url.contains("/resolve/main/"))
+                assertNotNull(artifact.url, artifact.sizeBytes)
+                assertEquals(artifact.url, 64, artifact.sha256?.length)
+            }
         }
     }
 
