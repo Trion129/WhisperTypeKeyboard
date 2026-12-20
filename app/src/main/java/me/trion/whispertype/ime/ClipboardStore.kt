@@ -85,7 +85,8 @@ class ClipboardStore(private val file: File) {
             while (i < end) {
                 while (i < end && body[i] != '{') i++
                 if (i >= end) break
-                val close = body.indexOf('}', i)
+                // Not indexOf('}'): a copied text may contain braces (code, JSON).
+                val close = objectEnd(body, i)
                 if (close < 0) break
                 val obj = body.substring(i, close + 1)
                 val id = field(obj, "id") ?: return emptyList()
@@ -95,6 +96,24 @@ class ClipboardStore(private val file: File) {
                 i = close + 1
             }
             return items
+        }
+
+        /** Index of the '}' closing the object that starts at [start], skipping quoted strings; -1 if none. */
+        private fun objectEnd(body: String, start: Int): Int {
+            var inString = false
+            var i = start
+            while (i < body.length) {
+                val c = body[i]
+                if (inString) {
+                    if (c == '\\') i++ else if (c == '"') inString = false
+                } else if (c == '"') {
+                    inString = true
+                } else if (c == '}') {
+                    return i
+                }
+                i++
+            }
+            return -1
         }
 
         private fun field(obj: String, name: String): String? {

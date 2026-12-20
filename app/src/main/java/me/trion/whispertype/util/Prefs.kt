@@ -27,6 +27,11 @@ class Prefs(context: Context) {
         else -> 3_600_000L
     }
 
+    /** Show password-manager autofill chips (Android 11+ inline suggestions). */
+    var autofillSuggestions: Boolean
+        get() = prefs.getBoolean(KEY_AUTOFILL_SUGGESTIONS, true)
+        set(value) = prefs.edit().putBoolean(KEY_AUTOFILL_SUGGESTIONS, value).apply()
+
     var autoSpace: Boolean
         get() = prefs.getBoolean(KEY_AUTO_SPACE, true)
         set(value) = prefs.edit().putBoolean(KEY_AUTO_SPACE, value).apply()
@@ -110,6 +115,7 @@ class Prefs(context: Context) {
         const val CLIPBOARD_DAY = "1d"
         const val CLIPBOARD_FOREVER = "forever"
         val CLIPBOARD_OPTIONS = listOf(CLIPBOARD_OFF, CLIPBOARD_HOUR, CLIPBOARD_DAY, CLIPBOARD_FOREVER)
+        const val KEY_AUTOFILL_SUGGESTIONS = "autofill_suggestions"
 
         // Legacy key from the RTranslator pipeline; only referenced by migrate().
         private const val KEY_MODEL_SOURCE = "model_source"

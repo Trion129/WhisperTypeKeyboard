@@ -96,4 +96,23 @@ class ClipboardStoreTest {
         store.capture("second", nowMs = 2 * hour, maxAgeMs = hour)
         assertEquals(listOf("second"), store.snapshot().map { it.text })
     }
+
+    @Test
+    fun `braces and quotes in text do not wipe the history`() {
+        val s = store()
+        val texts = listOf(
+            "plain",
+            "fun main() { println(\"hi\") }",
+            "{\"key\": [1, {\"nested\": true}]}",
+            "ends with backslash \\",
+            "}",
+            "\\\"}{\\",
+        )
+        texts.forEachIndexed { i, t -> s.capture(t, i.toLong()) }
+        // A fresh store reads the file back.
+        assertEquals(texts.reversed(), store().snapshot().map { it.text })
+        // And capturing after that keeps everything.
+        store().capture("after", 99)
+        assertEquals(listOf("after") + texts.reversed(), store().snapshot().map { it.text })
+    }
 }
