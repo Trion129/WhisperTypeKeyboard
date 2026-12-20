@@ -76,6 +76,10 @@ class KeyboardController(
     private val emojiStripBtn: TextView = root.findViewById(R.id.btn_emoji_strip)
     private val incognitoGlyph: TextView = root.findViewById(R.id.incognito_glyph)
     private val suggestionRow: LinearLayout = root.findViewById(R.id.suggestion_row)
+    private val autofillScroll: View = root.findViewById(R.id.autofill_scroll)
+    private val autofillRow: LinearLayout = root.findViewById(R.id.autofill_row)
+    /** Password-manager chips are showing in place of word suggestions. */
+    private var autofillShowing = false
     private val cursorBar: LinearLayout = root.findViewById(R.id.cursor_bar)
     private val panelHost: FrameLayout = root.findViewById(R.id.panel_host)
     private val rows = listOf<LinearLayout>(
@@ -150,6 +154,8 @@ class KeyboardController(
 
     fun onFinishInput() {
         if (isListening) cancelCurrentRecording()
+        // Chips belong to the field that was just left.
+        showAutofillChips(emptyList())
         activePopup?.dismiss()
         activePopup = null
         val layoutChanged = mode != KeyboardLayout.Mode.LETTERS || panel != Panel.NONE ||
@@ -185,11 +191,23 @@ class KeyboardController(
         if (panel == Panel.CLIPBOARD) showClipboardPanel()
     }
 
+    /**
+     * Private: incognito, a field that opts out of personalized learning
+     * (e.g. a browser's private tab), or any password field.
+     */
     private fun isPrivate(): Boolean {
         if (prefs.incognito) return true
-        val flags = editorInfoProvider()?.imeOptions ?: 0
-        return flags and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0
+        val info = editorInfoProvider() ?: return false
+        if (info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0) return true
+        return TypingRules.isPasswordField(info.inputType)
     }
+
+    /** Suggestions are off in password fields and fields that ask for none. */
+    private fun suggestionsAllowed(): Boolean =
+        TypingRules.suggestionsAllowed(editorInfoProvider()?.inputType ?: 0)
+
+    /** Words are learned only outside private and no-suggestion fields. */
+    private fun mayLearn(): Boolean = !isPrivate() && suggestionsAllowed()
 
     private fun fieldVariation(): FieldVariation {
         val info = editorInfoProvider() ?: return FieldVariation.NORMAL
@@ -567,7 +585,7 @@ class KeyboardController(
         val before = ic.getTextBeforeCursor(8, 0)?.toString() ?: ""
         if (prefs.doubleSpacePeriod &&
             now - lastSpaceAt < 500 &&
-            TypingRules.shouldAutoPeriod(before.trimEnd(), fieldVariation())
+            TypingRules.shouldDoubleSpacePeriod(before, fieldVariation())
         ) {
             ic.beginBatchEdit()
             ic.deleteSurroundingText(1, 0)
@@ -935,7 +953,7 @@ class KeyboardController(
             }
         }
         ic.commitText(out, 1)
-        if (!isPrivate()) {
+        if (mayLearn()) {
             out.split(Regex("\\W+")).forEach { unigramStore.learn(it) }
         }
         performHaptic()
@@ -951,7 +969,38 @@ class KeyboardController(
             suggestionRow.visibility = View.GONE
         } else if (!isListening && !isTranscribing) {
             statusText.visibility = View.GONE
-            suggestionRow.visibility = View.VISIBLE
+            suggestionRow.visibility = if (autofillShowing) View.GONE else View.VISIBLE
+        }
+    }
+
+    /**
+     * Shows password-manager chips (already inflated autofill surfaces) in the
+     * suggestion strip, in place of word suggestions; an empty list hides them.
+     */
+    fun showAutofillChips(chips: List<View>) {
+        autofillRow.removeAllViews()
+        // Even margins on both sides keep the row centered.
+        val gap = (3 * context.resources.displayMetrics.density).toInt()
+        chips.forEach { chip ->
+            (chip.parent as? android.view.ViewGroup)?.removeView(chip)
+            // The chip arrives sized to what the autofill service measured; keep that.
+            val size = chip.layoutParams
+            autofillRow.addView(
+                chip,
+                LinearLayout.LayoutParams(
+                    size?.width ?: LinearLayout.LayoutParams.WRAP_CONTENT,
+                    size?.height ?: LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    marginStart = gap
+                    marginEnd = gap
+                },
+            )
+        }
+        autofillShowing = chips.isNotEmpty()
+        autofillScroll.visibility = if (autofillShowing) View.VISIBLE else View.GONE
+        if (statusText.visibility != View.VISIBLE) {
+            suggestionRow.visibility = if (autofillShowing) View.GONE else View.VISIBLE
         }
     }
 
@@ -985,6 +1034,13 @@ class KeyboardController(
 
     private fun refreshSuggestionsNow() {
         if (isListening || isTranscribing) return
+        if (!suggestionsAllowed()) {
+            // Never read or echo the text of a password / no-suggestions field.
+            // Also invalidate any in-flight suggestion job from the previous field.
+            suggestionRequest++
+            showSuggestions(emptyList())
+            return
+        }
         // Read the text on the main thread (InputConnection), compute in the background.
         val before = inputConnectionProvider()?.getTextBeforeCursor(CURRENT_WORD_CONTEXT_LENGTH, 0)?.toString().orEmpty()
         val request = ++suggestionRequest
@@ -1053,7 +1109,7 @@ class KeyboardController(
                 )
                 if (prefix.isNotEmpty()) ic.deleteSurroundingText(prefix.length, 0)
                 ic.commitText(item.text, 1)
-                if (!isPrivate()) unigramStore.learn(item.text)
+                if (mayLearn()) unigramStore.learn(item.text)
             }
             is SuggestionItem.Emoji -> {
                 val replacement = item.candidate.replacement
@@ -1066,7 +1122,7 @@ class KeyboardController(
     }
 
     private fun learnCurrentWord() {
-        if (isPrivate()) return
+        if (!mayLearn()) return
         val before = inputConnectionProvider()?.getTextBeforeCursor(CURRENT_WORD_CONTEXT_LENGTH, 0)?.toString().orEmpty()
         val word = currentWord(before)
         if (word.length >= 2) unigramStore.learn(word)
