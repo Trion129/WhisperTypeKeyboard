@@ -14,6 +14,11 @@ class Prefs(context: Context) {
         get() = prefs.getBoolean(KEY_HAPTIC, true)
         set(value) = prefs.edit().putBoolean(KEY_HAPTIC, value).apply()
 
+    /** Show password-manager autofill chips (Android 11+ inline suggestions). */
+    var autofillSuggestions: Boolean
+        get() = prefs.getBoolean(KEY_AUTOFILL_SUGGESTIONS, true)
+        set(value) = prefs.edit().putBoolean(KEY_AUTOFILL_SUGGESTIONS, value).apply()
+
     var autoSpace: Boolean
         get() = prefs.getBoolean(KEY_AUTO_SPACE, true)
         set(value) = prefs.edit().putBoolean(KEY_AUTO_SPACE, value).apply()
@@ -109,6 +114,7 @@ class Prefs(context: Context) {
         const val THEME_LIGHT = "light"
         const val THEME_DARK = "dark"
         val THEMES = listOf(THEME_SYSTEM, THEME_LIGHT, THEME_DARK)
+        const val KEY_AUTOFILL_SUGGESTIONS = "autofill_suggestions"
 
         // Legacy key from the RTranslator pipeline; only referenced by migrate().
         private const val KEY_MODEL_SOURCE = "model_source"
