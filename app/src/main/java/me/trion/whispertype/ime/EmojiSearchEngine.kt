@@ -42,13 +42,24 @@ class EmojiSearchEngine(
             .map { it.item }
     }
 
+    /** Every exact suggestion term, for an O(1) check on each keystroke. */
+    private val exactTerms: Set<String> = HashSet<String>().apply {
+        indexedItems.forEach { addAll(it.exactSuggestionTerms) }
+        addAll(aliases.keys)
+    }
+
+    /** Recent suggestExact results: a full search() scores every emoji (~100 ms on a phone). */
+    private val exactCache = object : LinkedHashMap<String, List<EmojiItem>>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<EmojiItem>>) = size > 64
+    }
+
     fun suggestExact(trigger: String, limit: Int = 2): List<EmojiItem> {
         if (limit <= 0) return emptyList()
         val needle = normalize(trigger)
-        if (needle.isEmpty()) return emptyList()
-        val isExact = aliases.containsKey(needle) ||
-            indexedItems.any { needle in it.exactSuggestionTerms }
-        return if (isExact) search(needle).take(limit) else emptyList()
+        if (needle.isEmpty() || needle !in exactTerms) return emptyList()
+        return synchronized(exactCache) {
+            exactCache.getOrPut("$limit:$needle") { search(needle).take(limit) }
+        }
     }
 
     private fun String.containsWholePhrase(needle: String): Boolean {
