@@ -70,6 +70,9 @@
     <string name="cursor_right">⟩</string>
     <string name="cursor_word_right">word ⟩</string>
 
+    <string name="status_dictation_copied">Dictation copied: you switched fields. Paste it where you want it.</string>
+    <string name="status_dictation_not_copied">Dictation not typed: you switched fields, and it couldn\'t be copied</string>
+    <string name="clip_label_dictation">Dictation</string>
     <string name="pref_clipboard_history">Clipboard history</string>
     <string-array name="clipboard_history_options">
         <item>Off</item>
