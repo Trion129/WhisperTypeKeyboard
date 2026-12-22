@@ -98,6 +98,14 @@ object TypingRules {
     }
 
     /**
+     * Whether a swiped word typed after [previous] needs a space before it:
+     * not at the start of a line or after a space, nor right after an
+     * opening bracket or quote, or a character that joins words (@ # / - _).
+     */
+    fun needsSpaceBeforeWord(previous: Char): Boolean =
+        !previous.isWhitespace() && previous !in "([{\"'“‘@#/-_"
+
+    /**
      * A second space should become ". " only right after the first one: the
      * text must end in exactly one space preceded by a letter or digit.
      * Checking only the time since the last space turned fast typing like

@@ -158,6 +158,20 @@ class TypingRulesTest {
     }
 
     @Test
+    fun `a swiped word gets a space after words and punctuation`() {
+        assertTrue(TypingRules.needsSpaceBeforeWord('o'))
+        assertTrue(TypingRules.needsSpaceBeforeWord('.'))
+        assertTrue(TypingRules.needsSpaceBeforeWord(','))
+    }
+
+    @Test
+    fun `a swiped word gets no space after a space, line break, bracket or quote`() {
+        for (c in listOf(' ', '\n', '(', '"', '\'', '“', '@', '#', '/', '-')) {
+            assertFalse("after '$c'", TypingRules.needsSpaceBeforeWord(c))
+        }
+    }
+
+    @Test
     fun `a lone i is capitalized`() {
         assertTrue(TypingRules.shouldCapitalizeLoneI("i", FieldVariation.NORMAL, autoCaps = true))
         assertTrue(TypingRules.shouldCapitalizeLoneI("so i", FieldVariation.NORMAL, autoCaps = true))

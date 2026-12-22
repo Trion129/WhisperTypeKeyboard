@@ -129,6 +129,10 @@ class SettingsActivity : AppCompatActivity() {
             isChecked = prefs.sentenceCaps
             setOnCheckedChangeListener { _, checked -> prefs.sentenceCaps = checked }
         }
+        findViewById<androidx.appcompat.widget.SwitchCompat>(R.id.switch_swipe_typing).apply {
+            isChecked = prefs.swipeTyping
+            setOnCheckedChangeListener { _, checked -> prefs.swipeTyping = checked }
+        }
         findViewById<androidx.appcompat.widget.SwitchCompat>(R.id.switch_block_offensive).apply {
             isChecked = prefs.blockOffensive
             setOnCheckedChangeListener { _, checked -> prefs.blockOffensive = checked }
