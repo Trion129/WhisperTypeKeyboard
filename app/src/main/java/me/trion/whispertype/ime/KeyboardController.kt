@@ -1015,13 +1015,18 @@ class KeyboardController(
         } catch (_: Exception) {
             emptyList()
         }
-        return SuggestionEngine(words).also { suggestionEngine = it }
+        val offensive = try {
+            context.assets.open("dictionary/en_offensive.txt").bufferedReader().readLines()
+                .map { it.trim() }
+                .filter { it.isNotEmpty() && !it.startsWith("#") }
+                .toSet()
+        } catch (_: Exception) {
+            emptySet()
+        }
+        return SuggestionEngine(words, offensive).also { suggestionEngine = it }
     }
 
-    private fun currentWord(before: String): String {
-        val i = before.indexOfLast { !it.isLetter() }
-        return if (i < 0) before else before.substring(i + 1)
-    }
+    private fun currentWord(before: String): String = TypingRules.currentWord(before)
 
     /**
      * Schedules a suggestion refresh after the current touch event, so a
@@ -1045,10 +1050,16 @@ class KeyboardController(
         // Read the text on the main thread (InputConnection), compute in the background.
         val before = inputConnectionProvider()?.getTextBeforeCursor(CURRENT_WORD_CONTEXT_LENGTH, 0)?.toString().orEmpty()
         val request = ++suggestionRequest
+        val allowOffensive = !prefs.blockOffensive
         if (suggestWorker.isShutdown) return
         suggestWorker.execute {
             val items = try {
-                val words = engine().suggest(currentWord(before), unigramStore.snapshot(), MAX_SUGGESTIONS)
+                val words = engine().suggest(
+                    currentWord(before),
+                    unigramStore.snapshot(),
+                    MAX_SUGGESTIONS,
+                    allowOffensive = allowOffensive,
+                )
                 val emojis = emojiSuggestionEngine.suggest(before, 2)
                 SuggestionComposer.compose(words, emojis, MAX_SUGGESTIONS)
             } catch (_: Exception) {
