@@ -70,6 +70,15 @@
     <string name="cursor_right">⟩</string>
     <string name="cursor_word_right">word ⟩</string>
 
+    <string name="pref_haptic_level">Vibration strength: %1$s</string>
+    <string-array name="haptic_levels">
+        <item>Off (original vibration)</item>
+        <item>Light</item>
+        <item>Soft</item>
+        <item>Medium</item>
+        <item>Strong</item>
+        <item>Max</item>
+    </string-array>
     <string name="status_dictation_copied">Dictation copied: you switched fields. Paste it where you want it.</string>
     <string name="status_dictation_not_copied">Dictation not typed: you switched fields, and it couldn\'t be copied</string>
     <string name="clip_label_dictation">Dictation</string>

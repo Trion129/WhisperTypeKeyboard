@@ -240,6 +240,22 @@
                     android:id="@+id/switch_haptic"
                     style="@style/SettingsSwitch"
                     android:text="@string/pref_haptic" />
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="16dp"
+                    android:paddingBottom="8dp">
+                    <TextView
+                        android:id="@+id/haptic_level_label"
+                        style="@style/SettingsNote" />
+                    <SeekBar
+                        android:id="@+id/haptic_level"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:max="5"
+                        android:paddingVertical="8dp" />
+                </LinearLayout>
 
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
