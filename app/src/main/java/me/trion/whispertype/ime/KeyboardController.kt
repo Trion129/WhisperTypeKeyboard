@@ -566,7 +566,7 @@ class KeyboardController(
             lastSpaceAt = 0L
         } else {
             learnCurrentWord()
-            if (TypingRules.shouldCapitalizeLoneI(before, fieldVariation())) {
+            if (TypingRules.shouldCapitalizeLoneI(before, fieldVariation(), prefs.sentenceCaps)) {
                 // "i" on its own is the pronoun: "i " becomes "I ".
                 ic.beginBatchEdit()
                 ic.deleteSurroundingText(1, 0)

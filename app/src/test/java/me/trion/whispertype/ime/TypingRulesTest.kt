@@ -159,20 +159,26 @@ class TypingRulesTest {
 
     @Test
     fun `a lone i is capitalized`() {
-        assertTrue(TypingRules.shouldCapitalizeLoneI("i", FieldVariation.NORMAL))
-        assertTrue(TypingRules.shouldCapitalizeLoneI("so i", FieldVariation.NORMAL))
-        assertTrue(TypingRules.shouldCapitalizeLoneI("hello\ni", FieldVariation.NORMAL))
+        assertTrue(TypingRules.shouldCapitalizeLoneI("i", FieldVariation.NORMAL, autoCaps = true))
+        assertTrue(TypingRules.shouldCapitalizeLoneI("so i", FieldVariation.NORMAL, autoCaps = true))
+        assertTrue(TypingRules.shouldCapitalizeLoneI("hello\ni", FieldVariation.NORMAL, autoCaps = true))
     }
 
     @Test
     fun `i inside a word, after punctuation, or in a non-text field is left alone`() {
-        assertFalse(TypingRules.shouldCapitalizeLoneI("hi", FieldVariation.NORMAL))
-        assertFalse(TypingRules.shouldCapitalizeLoneI("(i", FieldVariation.NORMAL))
-        assertFalse(TypingRules.shouldCapitalizeLoneI("I", FieldVariation.NORMAL))
-        assertFalse(TypingRules.shouldCapitalizeLoneI("", FieldVariation.NORMAL))
-        assertFalse(TypingRules.shouldCapitalizeLoneI("i", FieldVariation.URI))
-        assertFalse(TypingRules.shouldCapitalizeLoneI("i", FieldVariation.EMAIL))
-        assertFalse(TypingRules.shouldCapitalizeLoneI("i", FieldVariation.PASSWORD))
+        assertFalse(TypingRules.shouldCapitalizeLoneI("hi", FieldVariation.NORMAL, autoCaps = true))
+        assertFalse(TypingRules.shouldCapitalizeLoneI("(i", FieldVariation.NORMAL, autoCaps = true))
+        assertFalse(TypingRules.shouldCapitalizeLoneI("I", FieldVariation.NORMAL, autoCaps = true))
+        assertFalse(TypingRules.shouldCapitalizeLoneI("", FieldVariation.NORMAL, autoCaps = true))
+        assertFalse(TypingRules.shouldCapitalizeLoneI("i", FieldVariation.URI, autoCaps = true))
+        assertFalse(TypingRules.shouldCapitalizeLoneI("i", FieldVariation.EMAIL, autoCaps = true))
+        assertFalse(TypingRules.shouldCapitalizeLoneI("i", FieldVariation.PASSWORD, autoCaps = true))
+    }
+
+    @Test
+    fun `a lone i is left alone when auto capitalization is off`() {
+        assertFalse(TypingRules.shouldCapitalizeLoneI("i", FieldVariation.NORMAL, autoCaps = false))
+        assertFalse(TypingRules.shouldCapitalizeLoneI("so i", FieldVariation.NORMAL, autoCaps = false))
     }
 
     @Test

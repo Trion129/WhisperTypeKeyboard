@@ -59,8 +59,15 @@ object TypingRules {
      * Whether the text ends in a lone lowercase "i" (only whitespace, or
      * nothing, before it), which becomes "I" when a space is typed after it.
      * Ordinary text fields only: not web addresses, email or passwords.
+     * Only while auto capitalization is on: with it off the user decides
+     * casing, and "i" is a word of its own in Catalan and Italian.
      */
-    fun shouldCapitalizeLoneI(textBeforeCursor: String, variation: FieldVariation): Boolean {
+    fun shouldCapitalizeLoneI(
+        textBeforeCursor: String,
+        variation: FieldVariation,
+        autoCaps: Boolean,
+    ): Boolean {
+        if (!autoCaps) return false
         if (variation != FieldVariation.NORMAL || !textBeforeCursor.endsWith("i")) return false
         return textBeforeCursor.length == 1 || textBeforeCursor[textBeforeCursor.length - 2].isWhitespace()
     }
