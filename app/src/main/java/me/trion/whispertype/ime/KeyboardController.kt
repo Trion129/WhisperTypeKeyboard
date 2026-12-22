@@ -105,8 +105,21 @@ class KeyboardController(
      * backspace deletes it whole, and a tapped letter starts a new word after
      * a space.
      */
+    /**
+     * The word the last swipe typed, while the cursor is still right after it.
+     * Cleared when the field changes or the cursor moves away, so backspace
+     * and the auto-space only act on the word that was just swiped.
+     */
     private var lastSwipeWord: String? = null
+        set(value) {
+            field = value
+            swipeCursor = -1
+            if (value == null) swipeAlternatives = emptyList()
+        }
     private var swipeAlternatives: List<String> = emptyList()
+
+    /** Cursor position right after [lastSwipeWord]; -1 until the editor reports it. */
+    private var swipeCursor = -1
 
     /** Characters the last letter key press committed (the letter plus any automatic space). */
     private var lastCharCommitLength = 0
@@ -194,6 +207,7 @@ class KeyboardController(
 
     fun onStartInput() {
         autoCapCancelled = false
+        lastSwipeWord = null
         if (!isListening && !isTranscribing) {
             refreshReadyStatus()
         }
@@ -207,6 +221,7 @@ class KeyboardController(
     fun onFinishInput() {
         // The field is going away: a swipe still decoding is dropped, not typed elsewhere.
         pendingSwipe = null
+        lastSwipeWord = null
         if (isListening) cancelCurrentRecording()
         // Chips belong to the field that was just left.
         showAutofillChips(emptyList())
@@ -232,7 +247,17 @@ class KeyboardController(
     }
 
     /** The cursor moved; auto capitalization depends on the text before it. */
-    fun onSelectionChanged() {
+    fun onSelectionChanged(selStart: Int, selEnd: Int) {
+        if (lastSwipeWord != null) {
+            if (swipeCursor == -1) {
+                // Waiting for the editor to report the cursor after the word. A swap
+                // deletes and then types, so an update in between is skipped.
+                if (selStart == selEnd && swipedWordBeforeCursor()) swipeCursor = selStart
+            } else if (selStart != selEnd || selStart != swipeCursor) {
+                // The cursor moved away from the swiped word.
+                lastSwipeWord = null
+            }
+        }
         refreshKeyLabels()
     }
 

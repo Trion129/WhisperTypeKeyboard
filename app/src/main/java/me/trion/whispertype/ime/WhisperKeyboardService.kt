@@ -156,7 +156,7 @@ class WhisperKeyboardService : InputMethodService() {
         candidatesEnd: Int,
     ) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
-        controller?.onSelectionChanged()
+        controller?.onSelectionChanged(newSelStart, newSelEnd)
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
