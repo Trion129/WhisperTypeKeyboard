@@ -93,10 +93,34 @@ class SettingsActivity : AppCompatActivity() {
             override fun onNothingSelected(parent: AdapterView<*>?) = Unit
         }
 
+        val hapticLabel = findViewById<TextView>(R.id.haptic_level_label)
+        val hapticLevel = findViewById<android.widget.SeekBar>(R.id.haptic_level)
+        val hapticNames = resources.getStringArray(R.array.haptic_levels)
+        val preview = me.trion.whispertype.ime.KeyHaptics(this)
+        fun showLevel(level: Int) {
+            hapticLabel.text = getString(R.string.pref_haptic_level, hapticNames[level])
+        }
         findViewById<androidx.appcompat.widget.SwitchCompat>(R.id.switch_haptic).apply {
             isChecked = prefs.haptic
-            setOnCheckedChangeListener { _, checked -> prefs.haptic = checked }
+            hapticLevel.isEnabled = prefs.haptic
+            setOnCheckedChangeListener { _, checked ->
+                prefs.haptic = checked
+                hapticLevel.isEnabled = checked
+            }
         }
+        hapticLevel.progress = prefs.hapticLevel
+        showLevel(prefs.hapticLevel)
+        hapticLevel.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(bar: android.widget.SeekBar, progress: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                prefs.hapticLevel = progress
+                showLevel(progress)
+                preview.play(progress) // feel each step while sliding
+            }
+
+            override fun onStartTrackingTouch(bar: android.widget.SeekBar) = Unit
+            override fun onStopTrackingTouch(bar: android.widget.SeekBar) = Unit
+        })
         findViewById<androidx.appcompat.widget.SwitchCompat>(R.id.switch_auto_space).apply {
             isChecked = prefs.autoSpace
             setOnCheckedChangeListener { _, checked -> prefs.autoSpace = checked }
@@ -104,6 +128,55 @@ class SettingsActivity : AppCompatActivity() {
         findViewById<androidx.appcompat.widget.SwitchCompat>(R.id.switch_incognito).apply {
             isChecked = prefs.incognito
             setOnCheckedChangeListener { _, checked -> prefs.incognito = checked }
+        }
+        val clipboardValues = Prefs.CLIPBOARD_OPTIONS
+        fun clipboardStore() = me.trion.whispertype.ime.ClipboardStore(java.io.File(filesDir, "clipboard.json"))
+        val clipboardDays = findViewById<android.widget.EditText>(R.id.clipboard_days).apply {
+            setText(prefs.clipboardDays.toString())
+            visibility = if (prefs.clipboardHistory == Prefs.CLIPBOARD_DAYS) android.view.View.VISIBLE else android.view.View.GONE
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                override fun afterTextChanged(s: android.text.Editable?) {
+                    // Saved as typed; out-of-range values are clamped when read.
+                    s?.toString()?.toIntOrNull()?.let { prefs.clipboardDays = it }
+                }
+            })
+        }
+        findViewById<Spinner>(R.id.clipboard_history).apply {
+            adapter = ArrayAdapter(
+                this@SettingsActivity,
+                android.R.layout.simple_spinner_dropdown_item,
+                resources.getStringArray(R.array.clipboard_history_options),
+            )
+            setSelection(clipboardValues.indexOf(prefs.clipboardHistory))
+            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(parent: AdapterView<*>?, view: android.view.View?, position: Int, id: Long) {
+                    val value = clipboardValues[position]
+                    clipboardDays.visibility =
+                        if (value == Prefs.CLIPBOARD_DAYS) android.view.View.VISIBLE else android.view.View.GONE
+                    if (value == prefs.clipboardHistory) return
+                    prefs.clipboardHistory = value
+                    // Turning history off also deletes what was kept.
+                    if (value == Prefs.CLIPBOARD_OFF) clipboardStore().clear()
+                }
+
+                override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+            }
+        }
+        clipboardDays.setOnFocusChangeListener { v, hasFocus ->
+            // Show the value actually used once the user leaves the field.
+            if (!hasFocus) (v as android.widget.EditText).setText(prefs.clipboardDays.toString())
+        }
+        findViewById<Button>(R.id.btn_clear_clipboard).setOnClickListener {
+            androidx.appcompat.app.AlertDialog.Builder(this)
+                .setMessage(R.string.confirm_clear_clipboard)
+                .setPositiveButton(android.R.string.ok) { _, _ ->
+                    clipboardStore().clear()
+                    Toast.makeText(this, R.string.cleared_clipboard, Toast.LENGTH_SHORT).show()
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
         }
         findViewById<Button>(R.id.btn_clear_learned).setOnClickListener {
             androidx.appcompat.app.AlertDialog.Builder(this)
@@ -128,6 +201,14 @@ class SettingsActivity : AppCompatActivity() {
         findViewById<androidx.appcompat.widget.SwitchCompat>(R.id.switch_sentence_caps).apply {
             isChecked = prefs.sentenceCaps
             setOnCheckedChangeListener { _, checked -> prefs.sentenceCaps = checked }
+        }
+        findViewById<androidx.appcompat.widget.SwitchCompat>(R.id.switch_swipe_typing).apply {
+            isChecked = prefs.swipeTyping
+            setOnCheckedChangeListener { _, checked -> prefs.swipeTyping = checked }
+        }
+        findViewById<androidx.appcompat.widget.SwitchCompat>(R.id.switch_block_offensive).apply {
+            isChecked = prefs.blockOffensive
+            setOnCheckedChangeListener { _, checked -> prefs.blockOffensive = checked }
         }
         findViewById<androidx.appcompat.widget.SwitchCompat>(R.id.switch_enter_new_line).apply {
             isChecked = prefs.enterNewLine
