@@ -130,9 +130,10 @@ class KeyboardController(
 
     fun onStartInput() {
         autoCapCancelled = false
-        // A field can turn into a password field in place (restartInput): never
-        // keep dictating into one.
-        if (isListening && isPasswordField()) cancelCurrentRecording()
+        // A field can turn into a password field in place (restartInput): stop
+        // listening. What was said so far is transcribed and, since the field
+        // changed, copied to the clipboard instead of typed.
+        if (isListening && isPasswordField()) stopAndTranscribe()
         if (!isListening && !isTranscribing) {
             refreshReadyStatus()
         }
@@ -144,7 +145,9 @@ class KeyboardController(
     }
 
     fun onFinishInput() {
-        if (isListening) cancelCurrentRecording()
+        // Leaving the field stops listening but keeps what was said: it is
+        // typed if the user comes back to the same field, otherwise copied.
+        if (isListening) stopAndTranscribe()
         // Chips belong to the field that was just left.
         showAutofillChips(emptyList())
         activePopup?.dismiss()
@@ -176,7 +179,12 @@ class KeyboardController(
         if (panel == Panel.CLIPBOARD) showClipboardPanel()
     }
 
-    /** Identity of the focused field: dictation results are only typed into the field they were spoken for. */
+    /**
+     * Identity of the focused field: dictation results are only typed into the
+     * field they were spoken for. Best effort: two inputs on one web page can
+     * share a view id and look the same. Nothing is lost when this is wrong,
+     * because a changed field gets the text on the clipboard instead.
+     */
     private fun currentFieldKey(): String? = editorInfoProvider()?.let {
         "${it.packageName}|${it.fieldId}|${it.fieldName}|${it.inputType}"
     }
@@ -184,15 +192,46 @@ class KeyboardController(
     /** The field a dictation was started in; null when none is running. */
     private var dictationField: String? = null
 
+    /** The dictation was started in a private field: its clip is marked sensitive. */
+    private var dictationPrivate = false
+
     /**
      * True when the user has moved to another field (or app) since the
      * dictation started: its text must not be typed there.
      */
     private fun dictationFieldChanged(): Boolean {
         val target = dictationField ?: return false
-        if (currentFieldKey() == target) return false
-        setStatus(context.getString(R.string.status_dictation_dropped), warning = false, showStatus = true)
-        return true
+        return currentFieldKey() != target
+    }
+
+    /**
+     * The dictation can't be typed where it was spoken: copy it to the clipboard
+     * so it isn't lost, and say so. A dictation from a private field (incognito,
+     * password, no personalized learning) is marked sensitive, which keeps it
+     * out of the keyboard's clipboard history and hides it in the system preview.
+     */
+    private fun keepDictation(text: String) {
+        val copied = try {
+            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            val clip = android.content.ClipData.newPlainText(
+                context.getString(R.string.clip_label_dictation),
+                text,
+            )
+            if (dictationPrivate) {
+                clip.description.extras = android.os.PersistableBundle().apply {
+                    putBoolean("android.content.extra.IS_SENSITIVE", true)
+                }
+            }
+            cm.setPrimaryClip(clip)
+            true
+        } catch (_: Exception) {
+            false
+        }
+        setStatus(
+            context.getString(if (copied) R.string.status_dictation_copied else R.string.status_dictation_not_copied),
+            warning = !copied,
+            showStatus = true,
+        )
     }
 
     private fun isPasswordField(): Boolean =
@@ -861,6 +900,7 @@ class KeyboardController(
         }
         isListening = true
         dictationField = currentFieldKey()
+        dictationPrivate = isPrivate()
         micButton?.isSelected = true
         setStatus(context.getString(R.string.status_listening), warning = false, showStatus = true)
         performHaptic()
@@ -902,7 +942,7 @@ class KeyboardController(
                 isTranscribing = false
                 when {
                     text.isNotEmpty() -> {
-                        // Dropped (field changed): keep the notice instead of "Ready".
+                        // Copied instead of typed (field changed): keep that notice instead of "Ready".
                         if (!commitDictation(text)) return@withContext
                         if (failure != null) {
                             setStatus(
@@ -935,15 +975,20 @@ class KeyboardController(
         transcribeJob = null
     }
 
-    /** Types the transcript into the dictation's field; false when it was dropped. */
+    /**
+     * Types the transcript into the dictation's field. Returns false when the
+     * field changed (or there is none) and the text went to the clipboard.
+     */
     private fun commitDictation(text: String): Boolean {
-        if (dictationFieldChanged()) {
-            dictationField = null
-            return false
-        }
-        val ic = inputConnectionProvider() ?: return true
         var out = text.trim()
         if (out.isEmpty()) return true
+        val ic = inputConnectionProvider()
+        if (ic == null || dictationFieldChanged()) {
+            dictationField = null
+            keepDictation(out)
+            return false
+        }
+        dictationField = null
 
         val textBefore = ic.getTextBeforeCursor(64, 0)?.toString().orEmpty()
         if (prefs.sentenceCaps) {

@@ -70,7 +70,9 @@
     <string name="cursor_right">⟩</string>
     <string name="cursor_word_right">word ⟩</string>
 
-    <string name="status_dictation_dropped">Dictation not typed: you switched to another field</string>
+    <string name="status_dictation_copied">Dictation copied: you switched fields. Paste it where you want it.</string>
+    <string name="status_dictation_not_copied">Dictation not typed: you switched fields, and it couldn\'t be copied</string>
+    <string name="clip_label_dictation">Dictation</string>
     <string name="btn_clear_learned">Clear learned words</string>
     <string name="confirm_clear_learned">Delete every word the keyboard has learned from your typing?</string>
     <string name="cleared_learned">Learned words cleared</string>
