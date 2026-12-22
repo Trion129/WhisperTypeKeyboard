@@ -33,6 +33,7 @@ import me.trion.whispertype.R
 import me.trion.whispertype.settings.SettingsActivity
 import me.trion.whispertype.util.Prefs
 import me.trion.whispertype.voice.AudioRecorder
+import me.trion.whispertype.voice.LiveTranscriber
 import me.trion.whispertype.voice.LocalAsrEngine
 import me.trion.whispertype.voice.SegmentFile
 import me.trion.whispertype.voice.TranscriptPart
@@ -171,6 +172,21 @@ class KeyboardController(
     private var transcribeJob: Job? = null
     private var activePopup: PopupWindow? = null
     private var activeRecording: RecordingSession? = null
+    private var liveSession: LiveTranscriber? = null
+    /**
+     * The session whose text may still reach the field: the running one, or the
+     * one finishing after stop. Cleared on cancel (field left, keyboard hidden),
+     * so text decoded or posted late is dropped instead of typed elsewhere.
+     */
+    private var liveTextOwner: LiveTranscriber? = null
+    /** Leading space / case context for the live phrase being composed, fixed when it starts. */
+    private var livePhraseStart: String? = null
+    private var liveError: String? = null
+    /** The live model is still loading: keep "Loading voice model" up instead of the timer. */
+    private var liveLoading = false
+    private val releaseIdleModel = Runnable {
+        if (!isListening && !isTranscribing) scope.launch(Dispatchers.IO) { asr.release() }
+    }
     private var lastSpaceAt = 0L
     private var selecting = false
     private var cursorVisible = false
@@ -219,7 +235,10 @@ class KeyboardController(
         // A field can turn into a password field in place (restartInput): stop
         // listening. What was said so far is transcribed and, since the field
         // changed, copied to the clipboard instead of typed.
-        if (isListening && isPasswordField()) stopAndTranscribe()
+        // Live dictation keeps what it already typed and stops at once.
+        if (isListening && isPasswordField()) {
+            if (liveTextOwner != null) cancelCurrentRecording() else stopAndTranscribe()
+        }
         if (!isListening && !isTranscribing) {
             refreshReadyStatus()
         }
@@ -234,9 +253,11 @@ class KeyboardController(
         // The field is going away: a swipe still decoding is dropped, not typed elsewhere.
         pendingSwipe = null
         lastSwipeWord = null
-        // Leaving the field stops listening but keeps what was said: it is
-        // typed if the user comes back to the same field, otherwise copied.
-        if (isListening) stopAndTranscribe()
+        // Leaving the field stops listening but keeps what was said. A recording
+        // is transcribed: typed if the user comes back to the same field,
+        // otherwise copied. Live dictation keeps the words already shown, and
+        // anything still being decoded is dropped so it can't land in another field.
+        if (liveTextOwner != null) cancelCurrentRecording() else if (isListening) stopAndTranscribe()
         // Chips belong to the field that was just left.
         showAutofillChips(emptyList())
         activePopup?.dismiss()
@@ -254,6 +275,7 @@ class KeyboardController(
     fun destroy() {
         swipeWorker.shutdownNow()
         deleteJob?.let { mainHandler.removeCallbacks(it) }
+        mainHandler.removeCallbacks(releaseIdleModel)
         mainHandler.removeCallbacks(suggestionsTask)
         suggestionRequest++
         suggestWorker.shutdownNow()
@@ -1207,6 +1229,10 @@ class KeyboardController(
             setStatus(context.getString(R.string.error_no_model), warning = false, showStatus = true)
             return
         }
+        if (asr.isStreamingModel()) {
+            startLive()
+            return
+        }
         val session = RecordingSession(scope, asr)
         activeRecording = session
         recorder.onSegmentFile = session::offer
@@ -1236,8 +1262,119 @@ class KeyboardController(
         performHaptic()
     }
 
+    /** Live dictation: words appear (underlined) while speaking and lock in at pauses. */
+    private fun startLive() {
+        // The model (~650 MB) loads on the first mic press and stays warm for a
+        // while after the last dictation; audio is held while it loads.
+        mainHandler.removeCallbacks(releaseIdleModel)
+        val loading = asr.loadedStreamingEngine() == null
+        liveLoading = loading
+        lateinit var session: LiveTranscriber
+        session = LiveTranscriber(
+            asr = asr,
+            onText = { text, final ->
+                mainHandler.post { if (liveTextOwner === session) onLiveText(text, final) }
+            },
+            onReady = {
+                mainHandler.post {
+                    liveLoading = false
+                    if (isListening) setStatus(context.getString(R.string.status_listening), warning = false, showStatus = true)
+                }
+            },
+            onError = { message ->
+                mainHandler.post {
+                    if (liveTextOwner !== session) return@post
+                    liveError = message
+                    setStatus(message, warning = false, showStatus = true)
+                    if (isListening) stopAndTranscribe()
+                }
+            },
+            onFinished = {
+                mainHandler.post {
+                    if (liveTextOwner !== session) return@post
+                    liveTextOwner = null
+                    // After an error the last phrase isn't flushed: keep what is shown
+                    // instead of leaving it composing, where the next key would replace it.
+                    finishLivePhrase()
+                    liveLoading = false
+                    if (liveSession != null) return@post
+                    isTranscribing = false
+                    scheduleModelRelease()
+                    val error = liveError
+                    if (error != null) setStatus(error, warning = false, showStatus = true) else refreshReadyStatus()
+                    refreshSuggestions()
+                }
+            },
+        )
+        liveSession = session
+        liveTextOwner = session
+        livePhraseStart = null
+        liveError = null
+        recorder.onSegmentFile = null
+        recorder.onPcm = session::accept
+        recorder.onError = { message ->
+            mainHandler.post {
+                setStatus(message, warning = false, showStatus = true)
+                if (isListening) stopAndTranscribe()
+            }
+        }
+        if (!recorder.start(asr.currentMaxSegmentMs(), context.cacheDir, segmented = false)) {
+            recorder.onPcm = null
+            session.cancel()
+            liveSession = null
+            liveTextOwner = null
+            setStatus(context.getString(R.string.error_mic_permission), warning = false, showStatus = true)
+            return
+        }
+        isListening = true
+        micButton?.isSelected = true
+        setStatus(
+            context.getString(if (loading) R.string.status_loading_voice_model else R.string.status_listening),
+            warning = false,
+            showStatus = true,
+        )
+        performHaptic()
+    }
+
+    private fun scheduleModelRelease() {
+        mainHandler.removeCallbacks(releaseIdleModel)
+        mainHandler.postDelayed(releaseIdleModel, IDLE_MODEL_RELEASE_MS)
+    }
+
+    /** Locks in a phrase that is still composing (underlined), keeping its text. */
+    private fun finishLivePhrase() {
+        if (livePhraseStart != null) inputConnectionProvider()?.finishComposingText()
+        livePhraseStart = null
+    }
+
+    /** Shows the live phrase as composing text; a final phrase is committed. */
+    private fun onLiveText(text: String, final: Boolean) {
+        val ic = inputConnectionProvider() ?: return
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) {
+            if (final && livePhraseStart != null) ic.commitText("", 1)
+            livePhraseStart = null
+            return
+        }
+        // Spacing and sentence case are decided from the text before the phrase,
+        // read once while nothing is composing.
+        val before = livePhraseStart ?: (ic.getTextBeforeCursor(64, 0)?.toString().orEmpty()).also {
+            livePhraseStart = it
+        }
+        var out = if (prefs.sentenceCaps) TypingRules.matchDictationCase(trimmed, before, fieldVariation()) else trimmed
+        val last = before.lastOrNull()
+        if (prefs.autoSpace && last != null && !last.isWhitespace()) out = " $out"
+        if (final) {
+            ic.commitText(out, 1)
+            livePhraseStart = null
+            if (mayLearn()) out.split(Regex("\\W+")).forEach { unigramStore.learn(it) }
+        } else {
+            ic.setComposingText(out, 1)
+        }
+    }
+
     private fun onRecordingBytes(bytes: Long) {
-        if (!isListening) return
+        if (!isListening || liveLoading) return
         val elapsedS = (limiter.onBytes(bytes).elapsedMs / 1000L).toInt()
         setStatus(
             context.getString(R.string.status_listening_elapsed, elapsedS),
@@ -1252,6 +1389,14 @@ class KeyboardController(
         micButton?.isSelected = false
         isTranscribing = true
         setStatus(context.getString(R.string.status_transcribing), warning = false, showStatus = true)
+
+        liveSession?.let { live ->
+            recorder.stop()
+            recorder.onPcm = null
+            liveSession = null
+            live.finish()
+            return
+        }
 
         val session = activeRecording ?: run {
             isTranscribing = false
@@ -1298,7 +1443,15 @@ class KeyboardController(
         micButton?.isSelected = false
         recorder.cancel()
         recorder.onSegmentFile = null
+        recorder.onPcm = null
         recorder.onError = null
+        if (liveSession != null) scheduleModelRelease()
+        liveSession?.cancel()
+        liveSession = null
+        liveTextOwner = null
+        liveLoading = false
+        // Keep whatever was already shown rather than deleting it.
+        finishLivePhrase()
         activeRecording?.cancel()
         activeRecording = null
         transcribeJob?.cancel()
@@ -1788,6 +1941,8 @@ class KeyboardController(
     }
     private companion object {
         const val CURRENT_WORD_CONTEXT_LENGTH = 64
+        /** Keep the live model loaded this long after the last dictation. */
+        const val IDLE_MODEL_RELEASE_MS = 15 * 60_000L
 
         /** Longest the next key waits for a swipe still decoding (decodes take a few ms). */
         const val SWIPE_WAIT_MS = 300L
