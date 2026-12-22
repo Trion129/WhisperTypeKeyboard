@@ -55,6 +55,48 @@ object TypingRules {
         return last.isLetterOrDigit()
     }
 
+    fun isApostrophe(c: Char): Boolean = c == '\'' || c == '\u2019'
+
+    /**
+     * The word being typed at the end of [before]: letters, plus apostrophes
+     * inside it ("don'", "don't"), without leading quotes.
+     */
+    fun currentWord(before: String): String {
+        var start = before.length
+        while (start > 0) {
+            val c = before[start - 1]
+            if (c.isLetter() || isApostrophe(c)) start-- else break
+        }
+        var word = before.substring(start)
+        while (word.isNotEmpty() && isApostrophe(word[0])) word = word.substring(1)
+        return word
+    }
+
+    /**
+     * The word a space or punctuation ends, for learning: [currentWord] without
+     * a trailing apostrophe ("dogs'" gives "dogs"). Never the part of a
+     * contraction before its apostrophe.
+     */
+    fun wordToLearn(before: String): String =
+        currentWord(before).trimEnd { isApostrophe(it) }
+
+    /**
+     * Whether the text ends in a lone lowercase "i" (only whitespace, or
+     * nothing, before it), which becomes "I" when a space is typed after it.
+     * Ordinary text fields only: not web addresses, email or passwords.
+     * Only while auto capitalization is on: with it off the user decides
+     * casing, and "i" is a word of its own in Catalan and Italian.
+     */
+    fun shouldCapitalizeLoneI(
+        textBeforeCursor: String,
+        variation: FieldVariation,
+        autoCaps: Boolean,
+    ): Boolean {
+        if (!autoCaps) return false
+        if (variation != FieldVariation.NORMAL || !textBeforeCursor.endsWith("i")) return false
+        return textBeforeCursor.length == 1 || textBeforeCursor[textBeforeCursor.length - 2].isWhitespace()
+    }
+
     /**
      * Whether a swiped word typed after [previous] needs a space before it:
      * not at the start of a line or after a space, nor right after an

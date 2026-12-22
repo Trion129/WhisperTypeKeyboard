@@ -172,6 +172,49 @@ class TypingRulesTest {
     }
 
     @Test
+    fun `a lone i is capitalized`() {
+        assertTrue(TypingRules.shouldCapitalizeLoneI("i", FieldVariation.NORMAL, autoCaps = true))
+        assertTrue(TypingRules.shouldCapitalizeLoneI("so i", FieldVariation.NORMAL, autoCaps = true))
+        assertTrue(TypingRules.shouldCapitalizeLoneI("hello\ni", FieldVariation.NORMAL, autoCaps = true))
+    }
+
+    @Test
+    fun `i inside a word, after punctuation, or in a non-text field is left alone`() {
+        assertFalse(TypingRules.shouldCapitalizeLoneI("hi", FieldVariation.NORMAL, autoCaps = true))
+        assertFalse(TypingRules.shouldCapitalizeLoneI("(i", FieldVariation.NORMAL, autoCaps = true))
+        assertFalse(TypingRules.shouldCapitalizeLoneI("I", FieldVariation.NORMAL, autoCaps = true))
+        assertFalse(TypingRules.shouldCapitalizeLoneI("", FieldVariation.NORMAL, autoCaps = true))
+        assertFalse(TypingRules.shouldCapitalizeLoneI("i", FieldVariation.URI, autoCaps = true))
+        assertFalse(TypingRules.shouldCapitalizeLoneI("i", FieldVariation.EMAIL, autoCaps = true))
+        assertFalse(TypingRules.shouldCapitalizeLoneI("i", FieldVariation.PASSWORD, autoCaps = true))
+    }
+
+    @Test
+    fun `a lone i is left alone when auto capitalization is off`() {
+        assertFalse(TypingRules.shouldCapitalizeLoneI("i", FieldVariation.NORMAL, autoCaps = false))
+        assertFalse(TypingRules.shouldCapitalizeLoneI("so i", FieldVariation.NORMAL, autoCaps = false))
+    }
+
+    @Test
+    fun `the current word includes inner apostrophes but not leading quotes`() {
+        assertEquals("don't", TypingRules.currentWord("I don't"))
+        assertEquals("doesn\u2019t", TypingRules.currentWord("it doesn\u2019t"))
+        assertEquals("don'", TypingRules.currentWord("I don'"))
+        assertEquals("hello", TypingRules.currentWord("say 'hello"))
+        assertEquals("wor", TypingRules.currentWord("hello wor"))
+        assertEquals("", TypingRules.currentWord("hello "))
+        assertEquals("", TypingRules.currentWord(""))
+    }
+
+    @Test
+    fun `a contraction is never learned as the part before its apostrophe`() {
+        assertEquals("don't", TypingRules.wordToLearn("I don't"))
+        assertEquals("can\u2019t", TypingRules.wordToLearn("I can\u2019t"))
+        assertEquals("dogs", TypingRules.wordToLearn("the dogs'"))
+        assertEquals("don", TypingRules.wordToLearn("don"))
+    }
+
+    @Test
     fun `double space period needs the space right before the cursor`() {
         assertTrue(TypingRules.shouldDoubleSpacePeriod("hello ", FieldVariation.NORMAL))
         assertTrue(TypingRules.shouldDoubleSpacePeriod("ok2 ", FieldVariation.NORMAL))
