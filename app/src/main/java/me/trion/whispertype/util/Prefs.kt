@@ -43,6 +43,29 @@ class Prefs(context: Context) {
         false
     }
 
+    /**
+     * Clipboard history: [CLIPBOARD_OFF], [CLIPBOARD_DAYS] (kept for
+     * [clipboardDays]) or [CLIPBOARD_FOREVER]. Defaults to keeping items until
+     * cleared, as before this setting existed, so nobody's history disappears
+     * after an update.
+     */
+    var clipboardHistory: String
+        get() = prefs.getString(KEY_CLIPBOARD_HISTORY, CLIPBOARD_FOREVER)
+            ?.takeIf { it in CLIPBOARD_OPTIONS } ?: CLIPBOARD_FOREVER
+        set(value) = prefs.edit().putString(KEY_CLIPBOARD_HISTORY, value).apply()
+
+    /** Days to keep clipboard items when [clipboardHistory] is [CLIPBOARD_DAYS]. */
+    var clipboardDays: Int
+        get() = prefs.getInt(KEY_CLIPBOARD_DAYS, DEFAULT_CLIPBOARD_DAYS)
+            .coerceIn(MIN_CLIPBOARD_DAYS, MAX_CLIPBOARD_DAYS)
+        set(value) = prefs.edit()
+            .putInt(KEY_CLIPBOARD_DAYS, value.coerceIn(MIN_CLIPBOARD_DAYS, MAX_CLIPBOARD_DAYS))
+            .apply()
+
+    /** How long clipboard items are kept; null = until cleared, 0 = history off. */
+    fun clipboardMaxAgeMs(): Long? =
+        clipboardMaxAgeMs(clipboardHistory, clipboardDays)
+
     /** Show password-manager autofill chips (Android 11+ inline suggestions). */
     var autofillSuggestions: Boolean
         get() = prefs.getBoolean(KEY_AUTOFILL_SUGGESTIONS, true)
@@ -63,6 +86,16 @@ class Prefs(context: Context) {
     var sentenceCaps: Boolean
         get() = prefs.getBoolean(KEY_SENTENCE_CAPS, true)
         set(value) = prefs.edit().putBoolean(KEY_SENTENCE_CAPS, value).apply()
+
+    /** Swipe typing: slide across the letters to type a word. */
+    var swipeTyping: Boolean
+        get() = prefs.getBoolean(KEY_SWIPE_TYPING, true)
+        set(value) = prefs.edit().putBoolean(KEY_SWIPE_TYPING, value).apply()
+
+    /** Leave offensive words out of suggestions (unless the user has typed them). */
+    var blockOffensive: Boolean
+        get() = prefs.getBoolean(KEY_BLOCK_OFFENSIVE, true)
+        set(value) = prefs.edit().putBoolean(KEY_BLOCK_OFFENSIVE, value).apply()
 
     var enterNewLine: Boolean
         get() = prefs.getBoolean(KEY_ENTER_NEW_LINE, false)
@@ -117,6 +150,8 @@ class Prefs(context: Context) {
 
     companion object {
         const val KEY_HAPTIC = "haptic"
+        const val KEY_SWIPE_TYPING = "swipe_typing"
+        const val KEY_BLOCK_OFFENSIVE = "block_offensive"
         const val KEY_AUTO_SPACE = "auto_space"
         const val KEY_INCOGNITO = "incognito"
         const val KEY_DOUBLE_SPACE_PERIOD = "double_space_period"
@@ -126,6 +161,16 @@ class Prefs(context: Context) {
         const val KEY_TRANSCRIPTION_LANGUAGE = "transcription_language"
         const val KEY_EMOJI_RECENTS = "emoji_recents"
         const val KEY_HAPTIC_LEVEL = "haptic_level"
+        const val KEY_CLIPBOARD_HISTORY = "clipboard_history"
+        const val KEY_CLIPBOARD_DAYS = "clipboard_days"
+        const val CLIPBOARD_OFF = "off"
+        const val CLIPBOARD_DAYS = "days"
+        const val CLIPBOARD_FOREVER = "forever"
+        /** In the order the settings spinner shows them. */
+        val CLIPBOARD_OPTIONS = listOf(CLIPBOARD_OFF, CLIPBOARD_DAYS, CLIPBOARD_FOREVER)
+        const val DEFAULT_CLIPBOARD_DAYS = 7
+        const val MIN_CLIPBOARD_DAYS = 1
+        const val MAX_CLIPBOARD_DAYS = 365
         const val KEY_AUTOFILL_SUGGESTIONS = "autofill_suggestions"
 
         // Legacy key from the RTranslator pipeline; only referenced by migrate().
@@ -138,4 +183,12 @@ internal fun resolveLanguage(policy: LanguagePolicy, saved: String?, legacy: Str
     if (saved != null && saved in policy.codes) return saved
     if (legacy != null && legacy in policy.codes) return legacy
     return policy.defaultCode
+}
+
+/** Clipboard retention as a max age; null = until cleared, 0 = history off. */
+internal fun clipboardMaxAgeMs(history: String, days: Int): Long? = when (history) {
+    Prefs.CLIPBOARD_OFF -> 0L
+    Prefs.CLIPBOARD_DAYS ->
+        days.coerceIn(Prefs.MIN_CLIPBOARD_DAYS, Prefs.MAX_CLIPBOARD_DAYS) * 24L * 3_600_000L
+    else -> null
 }
