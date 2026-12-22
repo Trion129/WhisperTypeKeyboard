@@ -90,6 +90,12 @@ class KeyboardController(
     private var activePopup: PopupWindow? = null
     private var activeRecording: RecordingSession? = null
     private var liveSession: LiveTranscriber? = null
+    /**
+     * The session whose text may still reach the field: the running one, or the
+     * one finishing after stop. Cleared on cancel (field left, keyboard hidden),
+     * so text decoded or posted late is dropped instead of typed elsewhere.
+     */
+    private var liveTextOwner: LiveTranscriber? = null
     /** Leading space / case context for the live phrase being composed, fixed when it starts. */
     private var livePhraseStart: String? = null
     private var liveError: String? = null
@@ -862,9 +868,12 @@ class KeyboardController(
         mainHandler.removeCallbacks(releaseIdleModel)
         val loading = asr.loadedStreamingEngine() == null
         liveLoading = loading
-        val session = LiveTranscriber(
+        lateinit var session: LiveTranscriber
+        session = LiveTranscriber(
             asr = asr,
-            onText = { text, final -> mainHandler.post { onLiveText(text, final) } },
+            onText = { text, final ->
+                mainHandler.post { if (liveTextOwner === session) onLiveText(text, final) }
+            },
             onReady = {
                 mainHandler.post {
                     liveLoading = false
@@ -873,6 +882,7 @@ class KeyboardController(
             },
             onError = { message ->
                 mainHandler.post {
+                    if (liveTextOwner !== session) return@post
                     liveError = message
                     setStatus(message, warning = false, showStatus = true)
                     if (isListening) stopAndTranscribe()
@@ -880,6 +890,12 @@ class KeyboardController(
             },
             onFinished = {
                 mainHandler.post {
+                    if (liveTextOwner !== session) return@post
+                    liveTextOwner = null
+                    // After an error the last phrase isn't flushed: keep what is shown
+                    // instead of leaving it composing, where the next key would replace it.
+                    finishLivePhrase()
+                    liveLoading = false
                     if (liveSession != null) return@post
                     isTranscribing = false
                     scheduleModelRelease()
@@ -890,6 +906,7 @@ class KeyboardController(
             },
         )
         liveSession = session
+        liveTextOwner = session
         livePhraseStart = null
         liveError = null
         recorder.onSegmentFile = null
@@ -904,6 +921,7 @@ class KeyboardController(
             recorder.onPcm = null
             session.cancel()
             liveSession = null
+            liveTextOwner = null
             setStatus(context.getString(R.string.error_mic_permission), warning = false, showStatus = true)
             return
         }
@@ -920,6 +938,12 @@ class KeyboardController(
     private fun scheduleModelRelease() {
         mainHandler.removeCallbacks(releaseIdleModel)
         mainHandler.postDelayed(releaseIdleModel, IDLE_MODEL_RELEASE_MS)
+    }
+
+    /** Locks in a phrase that is still composing (underlined), keeping its text. */
+    private fun finishLivePhrase() {
+        if (livePhraseStart != null) inputConnectionProvider()?.finishComposingText()
+        livePhraseStart = null
     }
 
     /** Shows the live phrase as composing text; a final phrase is committed. */
@@ -942,7 +966,7 @@ class KeyboardController(
         if (final) {
             ic.commitText(out, 1)
             livePhraseStart = null
-            if (!isPrivate()) out.split(Regex("\\W+")).forEach { unigramStore.learn(it) }
+            if (mayLearn()) out.split(Regex("\\W+")).forEach { unigramStore.learn(it) }
         } else {
             ic.setComposingText(out, 1)
         }
@@ -1022,9 +1046,10 @@ class KeyboardController(
         if (liveSession != null) scheduleModelRelease()
         liveSession?.cancel()
         liveSession = null
+        liveTextOwner = null
+        liveLoading = false
         // Keep whatever was already shown rather than deleting it.
-        if (livePhraseStart != null) inputConnectionProvider()?.finishComposingText()
-        livePhraseStart = null
+        finishLivePhrase()
         activeRecording?.cancel()
         activeRecording = null
         transcribeJob?.cancel()

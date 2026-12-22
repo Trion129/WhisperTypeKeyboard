@@ -10,7 +10,8 @@ import java.util.WeakHashMap
 class LocalAsrEngine(private val context: Context) {
     private val downloader = ModelDownloader(context)
     private val prefs = Prefs(context)
-    private var engine: AsrEngine? = null
+    /** Written only under [engineLock]; volatile so [loadedStreamingEngine] can read it without the lock. */
+    @Volatile private var engine: AsrEngine? = null
     private var loadedModelId: String? = null
     private var loadedLanguage: String? = null
     private var loadedGeneration: String? = null
@@ -79,8 +80,22 @@ class LocalAsrEngine(private val context: Context) {
             block(streaming)
         }
 
-    /** The streaming engine currently loaded, without loading one. */
-    fun loadedStreamingEngine(): SherpaStreamingEngine? = synchronized(engineLock) { engine as? SherpaStreamingEngine }
+    /**
+     * Like [withStreamingEngine], but only if a streaming engine is already
+     * loaded: no model lookup or load. For the per-chunk calls of a running
+     * live session, which only need to know the model hasn't been swapped.
+     */
+    fun <T> withLoadedStreamingEngine(block: (SherpaStreamingEngine) -> T): T? =
+        synchronized(engineLock) {
+            val streaming = engine as? SherpaStreamingEngine ?: return null
+            block(streaming)
+        }
+
+    /**
+     * The streaming engine currently loaded, without loading one. Doesn't take
+     * the engine lock, so the main thread never waits for a model load.
+     */
+    fun loadedStreamingEngine(): SherpaStreamingEngine? = engine as? SherpaStreamingEngine
 
     fun currentModelTitle(): String {
         val id = prefs.activeModelId

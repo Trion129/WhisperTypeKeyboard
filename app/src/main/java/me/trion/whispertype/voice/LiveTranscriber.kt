@@ -82,6 +82,21 @@ class LiveTranscriber(
     /** Uses the engine under its lock; a swapped or released model ends the session. */
     private fun runEngine(block: (SherpaStreamingEngine, OnlineStream) -> Unit) {
         try {
+            if (engine != null) {
+                // Running session: skip the model lookup on every chunk; just make
+                // sure the model it started with is still the loaded one.
+                val ran = asr.withLoadedStreamingEngine { current ->
+                    if (current !== engine) return@withLoadedStreamingEngine false
+                    val active = stream ?: current.createStream().also { stream = it }
+                    if (!cancelled) block(current, active)
+                    true
+                }
+                if (ran != true) {
+                    stream = null
+                    fail("Speech model changed")
+                }
+                return
+            }
             asr.withStreamingEngine(onError = ::fail) { current ->
                 if (engine != null && engine !== current) {
                     // The model was reloaded under us; the old stream belongs to it.
