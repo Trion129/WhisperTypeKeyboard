@@ -86,7 +86,7 @@
     <string name="settings_voice">Voice typing</string>
     <string name="settings_voice_summary">Speech model and dictation</string>
     <string name="settings_privacy">Privacy</string>
-    <string name="settings_privacy_summary">Incognito, password manager suggestions and learned words</string>
+    <string name="settings_privacy_summary">Incognito, clipboard history, password manager suggestions and learned words</string>
     <string name="settings_feedback">Feedback</string>
     <string name="settings_speech_model">Speech model</string>
     <string name="settings_own_model">Your own model</string>
