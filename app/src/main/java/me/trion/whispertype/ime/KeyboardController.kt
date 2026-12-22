@@ -574,7 +574,8 @@ class KeyboardController(
     private fun commitTyped(text: String) {
         // Learn the word the punctuation ends before committing it; afterwards
         // the text before the cursor ends in the punctuation and no word is found.
-        if (text.any { !it.isLetter() }) learnCurrentWord()
+        // An apostrophe continues the word ("don't"), so it does not end one.
+        if (text.any { !it.isLetter() && !TypingRules.isApostrophe(it) }) learnCurrentWord()
         inputConnectionProvider()?.commitText(text, 1)
         refreshSuggestions()
     }
@@ -1124,7 +1125,9 @@ class KeyboardController(
     private fun learnCurrentWord() {
         if (!mayLearn()) return
         val before = inputConnectionProvider()?.getTextBeforeCursor(CURRENT_WORD_CONTEXT_LENGTH, 0)?.toString().orEmpty()
-        val word = currentWord(before)
+        // Inner apostrophes belong to the word, so "don't" is never learned as "don"
+        // (UnigramStore skips words with an apostrophe); a trailing one ("dogs'") is dropped.
+        val word = TypingRules.wordToLearn(before)
         if (word.length >= 2) unigramStore.learn(word)
     }
 

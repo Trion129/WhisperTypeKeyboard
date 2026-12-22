@@ -8,6 +8,10 @@ import java.io.File
  * written on a background thread, coalescing bursts of updates. Instances for
  * the same file share one state, so a keyboard view rebuilt mid-session sees
  * the latest counts even before they reach disk.
+ *
+ * Counts still waiting for the background write are lost if the process is
+ * killed first. That is acceptable: at worst the last few learned words are
+ * learned again the next time they are typed.
  */
 class UnigramStore(private val file: File) {
     private val state: State = synchronized(states) {
