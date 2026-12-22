@@ -37,9 +37,10 @@ class KeyHaptics(context: Context) {
     }
 
     private fun buildEffect(v: Vibrator, level: Int): VibrationEffect? {
-        val lvl = level.coerceIn(LIGHT, MAX)
+        val lvl = level.coerceIn(ORIGINAL, MAX)
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return null
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+        if (lvl == ORIGINAL || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            // The keyboard's original 12 ms pulse.
             return VibrationEffect.createOneShot(12, VibrationEffect.DEFAULT_AMPLITUDE)
         }
         if (lvl == MAX) return VibrationEffect.createPredefined(VibrationEffect.EFFECT_HEAVY_CLICK)
@@ -63,13 +64,21 @@ class KeyHaptics(context: Context) {
     }
 
     companion object {
-        const val LIGHT = 0
-        const val SOFT = 1
-        const val MEDIUM = 2
-        const val STRONG = 3
-        const val MAX = 4
-        /** The standard tuned click, a sensible default on any phone. */
-        const val DEFAULT = STRONG
+        /** Tuned effects off: the original 12 ms pulse, kept for users who upgrade. */
+        const val ORIGINAL = 0
+        const val LIGHT = 1
+        const val SOFT = 2
+        const val MEDIUM = 3
+        const val STRONG = 4
+        const val MAX = 5
+        /** Default for new installs. */
+        const val DEFAULT_NEW_INSTALL = MEDIUM
+        /** Default for users updating from a version without this setting. */
+        const val DEFAULT_UPGRADE = ORIGINAL
+
+        /** The level to save the first time it's read, when none is saved yet. */
+        fun initialLevel(freshInstall: Boolean): Int =
+            if (freshInstall) DEFAULT_NEW_INSTALL else DEFAULT_UPGRADE
 
         private val PRIMITIVE_SCALE = mapOf(LIGHT to 1.0f, SOFT to 0.5f, MEDIUM to 0.8f, STRONG to 1.0f)
     }

@@ -159,7 +159,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="8dp"
-            android:max="4"
+            android:max="5"
             android:paddingVertical="8dp" />
 
         <androidx.appcompat.widget.SwitchCompat

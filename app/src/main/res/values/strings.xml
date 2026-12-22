@@ -72,6 +72,7 @@
 
     <string name="pref_haptic_level">Vibration strength: %1$s</string>
     <string-array name="haptic_levels">
+        <item>Off (original vibration)</item>
         <item>Light</item>
         <item>Soft</item>
         <item>Medium</item>

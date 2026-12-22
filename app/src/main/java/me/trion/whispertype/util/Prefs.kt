@@ -3,10 +3,12 @@ package me.trion.whispertype.util
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.preference.PreferenceManager
+import me.trion.whispertype.ime.KeyHaptics
 import me.trion.whispertype.voice.ModelCatalog
 import me.trion.whispertype.voice.LanguagePolicy
 
 class Prefs(context: Context) {
+    private val appContext = context.applicationContext
     private val prefs: SharedPreferences =
         PreferenceManager.getDefaultSharedPreferences(context.applicationContext)
 
@@ -14,11 +16,32 @@ class Prefs(context: Context) {
         get() = prefs.getBoolean(KEY_HAPTIC, true)
         set(value) = prefs.edit().putBoolean(KEY_HAPTIC, value).apply()
 
-    /** Keypress vibration strength, KeyHaptics.LIGHT..KeyHaptics.MAX. */
+    /**
+     * Keypress vibration strength, KeyHaptics.ORIGINAL..KeyHaptics.MAX. When none
+     * is saved yet, it's decided once and saved: Medium on a new install, and the
+     * original vibration for users updating from a version without the setting,
+     * so their keyboard doesn't start vibrating differently.
+     */
     var hapticLevel: Int
-        get() = prefs.getInt(KEY_HAPTIC_LEVEL, me.trion.whispertype.ime.KeyHaptics.DEFAULT)
-            .coerceIn(me.trion.whispertype.ime.KeyHaptics.LIGHT, me.trion.whispertype.ime.KeyHaptics.MAX)
+        get() {
+            if (!prefs.contains(KEY_HAPTIC_LEVEL)) {
+                val initial = KeyHaptics.initialLevel(isFreshInstall())
+                prefs.edit().putInt(KEY_HAPTIC_LEVEL, initial).apply()
+                return initial
+            }
+            return prefs.getInt(KEY_HAPTIC_LEVEL, KeyHaptics.DEFAULT_UPGRADE)
+                .coerceIn(KeyHaptics.ORIGINAL, KeyHaptics.MAX)
+        }
         set(value) = prefs.edit().putInt(KEY_HAPTIC_LEVEL, value).apply()
+
+    /** True if the app was installed fresh and never updated since. */
+    private fun isFreshInstall(): Boolean = try {
+        @Suppress("DEPRECATION")
+        val info = appContext.packageManager.getPackageInfo(appContext.packageName, 0)
+        info.firstInstallTime == info.lastUpdateTime
+    } catch (_: Exception) {
+        false
+    }
 
     /** Show password-manager autofill chips (Android 11+ inline suggestions). */
     var autofillSuggestions: Boolean
