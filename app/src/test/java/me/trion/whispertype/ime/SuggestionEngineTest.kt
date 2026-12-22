@@ -76,6 +76,16 @@ class UnigramStoreTest {
     }
 
     @Test
+    fun `learned counts reach the file after flush`() {
+        val file = File(tempFolder.root, "flushed.json")
+        val s = UnigramStore(file)
+        s.learn("keyboard")
+        s.learn("keyboard")
+        s.flush()
+        assertEquals(2, UnigramStore.parseObject(file.readText())["keyboard"])
+    }
+
+    @Test
     fun `overflow drops lowest count then alphabetical`() {
         val file = File(tempFolder.root, "full.json")
         val seed = (1..UnigramStore.MAX_ENTRIES - 1).associate { "w${it.toString().padStart(4, '0')}" to 2 } +

@@ -56,6 +56,18 @@ class KeyboardController(
     private val recorder = AudioRecorder()
     private val limiter = RecordingLimiter()
     private val mainHandler = Handler(Looper.getMainLooper())
+    /** Suggestions refresh after the keystroke's own work, once per burst of keys. */
+    private val suggestionsTask = Runnable { refreshSuggestionsNow() }
+    /**
+     * Suggestions are computed here, off the main thread: a cache-missing emoji
+     * search and the first dictionary/emoji index build take 100+ ms on a phone.
+     */
+    private val suggestWorker = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "WhisperType-Suggest").apply { isDaemon = true }
+    }
+    /** Bumped per request; results for an older request are dropped. */
+    private var suggestionRequest = 0
+    private val suggestionChips = ArrayList<TextView>(MAX_SUGGESTIONS)
     private val unigramStore = UnigramStore(File(context.filesDir, "unigrams.json"))
 
     private val statusText: TextView = root.findViewById(R.id.status_text)
@@ -146,15 +158,21 @@ class KeyboardController(
         showAutofillChips(emptyList())
         activePopup?.dismiss()
         activePopup = null
+        val layoutChanged = mode != KeyboardLayout.Mode.LETTERS || panel != Panel.NONE ||
+            emojiPanelMode != EmojiPanelMode.BROWSE
         emojiSearchSession.clear()
         emojiPanelMode = EmojiPanelMode.BROWSE
         mode = KeyboardLayout.Mode.LETTERS
         closePanel()
-        rebuildKeys()
+        // Rebuilding recreates every key view; only do it when the next show needs a different layout.
+        if (layoutChanged) rebuildKeys()
     }
 
     fun destroy() {
         deleteJob?.let { mainHandler.removeCallbacks(it) }
+        mainHandler.removeCallbacks(suggestionsTask)
+        suggestionRequest++
+        suggestWorker.shutdownNow()
         cancelCurrentRecording()
         activePopup?.dismiss()
         activePopup = null
@@ -245,10 +263,15 @@ class KeyboardController(
             for (i in 0 until row.childCount) {
                 val child = row.getChildAt(i)
                 val key = child.tag as? KeyDef ?: continue
+                // Runs on every cursor move: only touch views whose look actually changes.
                 when (child) {
-                    is Button -> child.text = displayLabel(key, uppercase)
+                    is Button -> {
+                        val label = displayLabel(key, uppercase)
+                        if (child.text.toString() != label) child.text = label
+                    }
                     is ImageButton -> if (key.type == KeyType.SHIFT) {
-                        child.alpha = if (shiftState == ShiftState.OFF) 0.7f else 1f
+                        val alpha = if (shiftState == ShiftState.OFF) 0.7f else 1f
+                        if (child.alpha != alpha) child.alpha = alpha
                     }
                 }
             }
@@ -444,12 +467,13 @@ class KeyboardController(
         }
     }
 
-    private fun onKey(key: KeyDef) {
+    /** [uppercase]: the case already read for this press, so it is not read twice. */
+    private fun onKey(key: KeyDef, uppercase: Boolean? = null) {
         if (routeEmojiSearchKey(key)) return
         val ic = inputConnectionProvider() ?: return
         when (key.type) {
             KeyType.CHAR -> {
-                val text = if (shouldUppercase()) {
+                val text = if (uppercase ?: shouldUppercase()) {
                     key.shiftLabel.ifEmpty { key.label.uppercase() }
                 } else {
                     key.label
@@ -548,8 +572,11 @@ class KeyboardController(
 
 
     private fun commitTyped(text: String) {
+        // Learn the word the punctuation ends before committing it; afterwards
+        // the text before the cursor ends in the punctuation and no word is found.
+        // An apostrophe continues the word ("don't"), so it does not end one.
+        if (text.any { !it.isLetter() && !TypingRules.isApostrophe(it) }) learnCurrentWord()
         inputConnectionProvider()?.commitText(text, 1)
-        if (text.any { !it.isLetter() }) learnCurrentWord()
         refreshSuggestions()
     }
 
@@ -561,8 +588,10 @@ class KeyboardController(
             now - lastSpaceAt < 500 &&
             TypingRules.shouldDoubleSpacePeriod(before, fieldVariation())
         ) {
+            ic.beginBatchEdit()
             ic.deleteSurroundingText(1, 0)
             ic.commitText(". ", 1)
+            ic.endBatchEdit()
             lastSpaceAt = 0L
         } else {
             learnCurrentWord()
@@ -612,7 +641,7 @@ class KeyboardController(
                     uppercaseAtPress = shouldUppercase()
                     v.isPressed = true
                     performHaptic()
-                    onKey(key)
+                    onKey(key, uppercaseAtPress)
                     v.postDelayed(longPressRunnable, 300)
                     true
                 }
@@ -976,6 +1005,7 @@ class KeyboardController(
         }
     }
 
+    @Synchronized
     private fun engine(): SuggestionEngine {
         suggestionEngine?.let { return it }
         val words = try {
@@ -993,42 +1023,82 @@ class KeyboardController(
         return if (i < 0) before else before.substring(i + 1)
     }
 
+    /**
+     * Schedules a suggestion refresh after the current touch event, so a
+     * keystroke's character and pressed state are not held up by it; a burst
+     * of fast keys coalesces into one refresh.
+     */
     private fun refreshSuggestions() {
+        mainHandler.removeCallbacks(suggestionsTask)
+        mainHandler.post(suggestionsTask)
+    }
+
+    private fun refreshSuggestionsNow() {
         if (isListening || isTranscribing) return
-        suggestionRow.removeAllViews()
         if (!suggestionsAllowed()) {
             // Never read or echo the text of a password / no-suggestions field.
-            lastSuggestions = emptyList()
-            incognitoGlyph.visibility = if (isPrivate()) View.VISIBLE else View.GONE
+            // Also invalidate any in-flight suggestion job from the previous field.
+            suggestionRequest++
+            showSuggestions(emptyList())
             return
         }
+        // Read the text on the main thread (InputConnection), compute in the background.
         val before = inputConnectionProvider()?.getTextBeforeCursor(CURRENT_WORD_CONTEXT_LENGTH, 0)?.toString().orEmpty()
-        val prefix = currentWord(before)
-        val words = engine().suggest(prefix, unigramStore.snapshot(), 3)
-        val emojis = emojiSuggestionEngine.suggest(before, 2)
-        lastSuggestions = SuggestionComposer.compose(words, emojis, 3)
-        val density = context.resources.displayMetrics.density
-        lastSuggestions.forEach { item ->
-            val chip = TextView(context).apply {
-                when (item) {
-                    is SuggestionItem.Word -> text = item.text
-                    is SuggestionItem.Emoji -> {
-                        text = item.candidate.item.emoji
-                        contentDescription = item.candidate.item.name
-                    }
+        val request = ++suggestionRequest
+        if (suggestWorker.isShutdown) return
+        suggestWorker.execute {
+            val items = try {
+                val words = engine().suggest(currentWord(before), unigramStore.snapshot(), MAX_SUGGESTIONS)
+                val emojis = emojiSuggestionEngine.suggest(before, 2)
+                SuggestionComposer.compose(words, emojis, MAX_SUGGESTIONS)
+            } catch (_: Exception) {
+                emptyList()
+            }
+            mainHandler.post {
+                if (request == suggestionRequest && !isListening && !isTranscribing) showSuggestions(items)
+            }
+        }
+    }
+
+    /** Updates the reused chips: only text and visibility change, no views are added. */
+    private fun showSuggestions(items: List<SuggestionItem>) {
+        lastSuggestions = items
+        ensureSuggestionChips()
+        suggestionChips.forEachIndexed { i, chip ->
+            val item = items.getOrNull(i)
+            if (item == null) {
+                if (chip.visibility != View.GONE) chip.visibility = View.GONE
+            } else {
+                val label = when (item) {
+                    is SuggestionItem.Word -> item.text
+                    is SuggestionItem.Emoji -> item.candidate.item.emoji
                 }
+                if (chip.text.toString() != label) chip.text = label
+                chip.contentDescription = (item as? SuggestionItem.Emoji)?.candidate?.item?.name
+                chip.tag = item
+                if (chip.visibility != View.VISIBLE) chip.visibility = View.VISIBLE
+            }
+        }
+        val glyph = if (isPrivate()) View.VISIBLE else View.GONE
+        if (incognitoGlyph.visibility != glyph) incognitoGlyph.visibility = glyph
+    }
+
+    private fun ensureSuggestionChips() {
+        if (suggestionChips.isNotEmpty()) return
+        val density = context.resources.displayMetrics.density
+        suggestionRow.removeAllViews()
+        repeat(MAX_SUGGESTIONS) {
+            val chip = TextView(context).apply {
                 gravity = Gravity.CENTER
                 setTextColor(ContextCompat.getColor(context, R.color.key_text))
                 textSize = 14f
                 setPadding((10 * density).toInt(), 0, (10 * density).toInt(), 0)
-                setOnClickListener { applySuggestion(item) }
+                visibility = View.GONE
+                setOnClickListener { v -> (v.tag as? SuggestionItem)?.let(::applySuggestion) }
             }
-            suggestionRow.addView(
-                chip,
-                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
-            )
+            suggestionChips += chip
+            suggestionRow.addView(chip, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f))
         }
-        incognitoGlyph.visibility = if (isPrivate()) View.VISIBLE else View.GONE
     }
 
     private fun applySuggestion(item: SuggestionItem) {
@@ -1055,7 +1125,9 @@ class KeyboardController(
     private fun learnCurrentWord() {
         if (!mayLearn()) return
         val before = inputConnectionProvider()?.getTextBeforeCursor(CURRENT_WORD_CONTEXT_LENGTH, 0)?.toString().orEmpty()
-        val word = currentWord(before)
+        // Inner apostrophes belong to the word, so "don't" is never learned as "don"
+        // (UnigramStore skips words with an apostrophe); a trailing one ("dogs'") is dropped.
+        val word = TypingRules.wordToLearn(before)
         if (word.length >= 2) unigramStore.learn(word)
     }
 
@@ -1094,6 +1166,7 @@ class KeyboardController(
         panelHost.layoutParams = panelHost.layoutParams.apply { this.height = height }
     }
 
+    @Synchronized
     private fun catalog(): EmojiCatalog {
         emojiCatalog?.let { return it }
         val parsed = try {
@@ -1312,6 +1385,7 @@ class KeyboardController(
     }
     private companion object {
         const val CURRENT_WORD_CONTEXT_LENGTH = 64
+        const val MAX_SUGGESTIONS = 3
         const val SEARCH_PANEL_HEIGHT_DP = 112
         const val BROWSE_PANEL_HEIGHT_DP = 162
     }

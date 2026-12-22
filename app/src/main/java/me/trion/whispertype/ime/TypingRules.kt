@@ -55,6 +55,31 @@ object TypingRules {
         return last.isLetterOrDigit()
     }
 
+    fun isApostrophe(c: Char): Boolean = c == '\'' || c == '\u2019'
+
+    /**
+     * The word being typed at the end of [before]: letters, plus apostrophes
+     * inside it ("don'", "don't"), without leading quotes.
+     */
+    fun currentWord(before: String): String {
+        var start = before.length
+        while (start > 0) {
+            val c = before[start - 1]
+            if (c.isLetter() || isApostrophe(c)) start-- else break
+        }
+        var word = before.substring(start)
+        while (word.isNotEmpty() && isApostrophe(word[0])) word = word.substring(1)
+        return word
+    }
+
+    /**
+     * The word a space or punctuation ends, for learning: [currentWord] without
+     * a trailing apostrophe ("dogs'" gives "dogs"). Never the part of a
+     * contraction before its apostrophe.
+     */
+    fun wordToLearn(before: String): String =
+        currentWord(before).trimEnd { isApostrophe(it) }
+
     /**
      * A second space should become ". " only right after the first one: the
      * text must end in exactly one space preceded by a letter or digit.
