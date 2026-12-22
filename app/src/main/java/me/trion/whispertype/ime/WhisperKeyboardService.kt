@@ -6,7 +6,6 @@ import android.content.ClipboardManager
 import android.content.pm.PackageManager
 import android.inputmethodservice.InputMethodService
 import android.os.Build
-import android.text.InputType
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -195,14 +194,7 @@ class WhisperKeyboardService : InputMethodService() {
     private fun inPrivateField(): Boolean {
         val info = currentInputEditorInfo ?: return false
         if (info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0) return true
-        val variation = info.inputType and InputType.TYPE_MASK_VARIATION
-        return when (info.inputType and InputType.TYPE_MASK_CLASS) {
-            InputType.TYPE_CLASS_TEXT -> variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
-                variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
-                variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
-            InputType.TYPE_CLASS_NUMBER -> variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD
-            else -> false
-        }
+        return TypingRules.isPasswordField(info.inputType)
     }
 
     private fun isSensitive(desc: ClipDescription): Boolean {

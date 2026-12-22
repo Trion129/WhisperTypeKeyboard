@@ -16,7 +16,9 @@ sealed class CaptureResult {
 
 /**
  * Clipboard history. Items older than [maxAgeMs] (when given) are dropped and
- * deleted from the file, so a copied code or password does not linger.
+ * deleted from the file the next time the history is read (the clipboard panel
+ * opens) or something new is copied. There is no timer, so an expired item can
+ * stay on disk until then.
  */
 class ClipboardStore(private val file: File) {
     fun snapshot(nowMs: Long = System.currentTimeMillis(), maxAgeMs: Long? = null): List<ClipItem> =

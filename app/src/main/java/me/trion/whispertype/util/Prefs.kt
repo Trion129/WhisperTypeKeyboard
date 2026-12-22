@@ -14,18 +14,28 @@ class Prefs(context: Context) {
         get() = prefs.getBoolean(KEY_HAPTIC, true)
         set(value) = prefs.edit().putBoolean(KEY_HAPTIC, value).apply()
 
-    /** Clipboard history retention: [CLIPBOARD_OFF], [CLIPBOARD_HOUR], [CLIPBOARD_DAY] or [CLIPBOARD_FOREVER]. */
+    /**
+     * Clipboard history: [CLIPBOARD_OFF], [CLIPBOARD_DAYS] (kept for
+     * [clipboardDays]) or [CLIPBOARD_FOREVER]. Defaults to keeping items until
+     * cleared, as before this setting existed, so nobody's history disappears
+     * after an update.
+     */
     var clipboardHistory: String
-        get() = prefs.getString(KEY_CLIPBOARD_HISTORY, CLIPBOARD_HOUR)?.takeIf { it in CLIPBOARD_OPTIONS } ?: CLIPBOARD_HOUR
+        get() = prefs.getString(KEY_CLIPBOARD_HISTORY, CLIPBOARD_FOREVER)
+            ?.takeIf { it in CLIPBOARD_OPTIONS } ?: CLIPBOARD_FOREVER
         set(value) = prefs.edit().putString(KEY_CLIPBOARD_HISTORY, value).apply()
 
+    /** Days to keep clipboard items when [clipboardHistory] is [CLIPBOARD_DAYS]. */
+    var clipboardDays: Int
+        get() = prefs.getInt(KEY_CLIPBOARD_DAYS, DEFAULT_CLIPBOARD_DAYS)
+            .coerceIn(MIN_CLIPBOARD_DAYS, MAX_CLIPBOARD_DAYS)
+        set(value) = prefs.edit()
+            .putInt(KEY_CLIPBOARD_DAYS, value.coerceIn(MIN_CLIPBOARD_DAYS, MAX_CLIPBOARD_DAYS))
+            .apply()
+
     /** How long clipboard items are kept; null = until cleared, 0 = history off. */
-    fun clipboardMaxAgeMs(): Long? = when (clipboardHistory) {
-        CLIPBOARD_OFF -> 0L
-        CLIPBOARD_DAY -> 24 * 3_600_000L
-        CLIPBOARD_FOREVER -> null
-        else -> 3_600_000L
-    }
+    fun clipboardMaxAgeMs(): Long? =
+        clipboardMaxAgeMs(clipboardHistory, clipboardDays)
 
     /** Show password-manager autofill chips (Android 11+ inline suggestions). */
     var autofillSuggestions: Boolean
@@ -110,11 +120,15 @@ class Prefs(context: Context) {
         const val KEY_TRANSCRIPTION_LANGUAGE = "transcription_language"
         const val KEY_EMOJI_RECENTS = "emoji_recents"
         const val KEY_CLIPBOARD_HISTORY = "clipboard_history"
+        const val KEY_CLIPBOARD_DAYS = "clipboard_days"
         const val CLIPBOARD_OFF = "off"
-        const val CLIPBOARD_HOUR = "1h"
-        const val CLIPBOARD_DAY = "1d"
+        const val CLIPBOARD_DAYS = "days"
         const val CLIPBOARD_FOREVER = "forever"
-        val CLIPBOARD_OPTIONS = listOf(CLIPBOARD_OFF, CLIPBOARD_HOUR, CLIPBOARD_DAY, CLIPBOARD_FOREVER)
+        /** In the order the settings spinner shows them. */
+        val CLIPBOARD_OPTIONS = listOf(CLIPBOARD_OFF, CLIPBOARD_DAYS, CLIPBOARD_FOREVER)
+        const val DEFAULT_CLIPBOARD_DAYS = 7
+        const val MIN_CLIPBOARD_DAYS = 1
+        const val MAX_CLIPBOARD_DAYS = 365
         const val KEY_AUTOFILL_SUGGESTIONS = "autofill_suggestions"
 
         // Legacy key from the RTranslator pipeline; only referenced by migrate().
@@ -127,4 +141,12 @@ internal fun resolveLanguage(policy: LanguagePolicy, saved: String?, legacy: Str
     if (saved != null && saved in policy.codes) return saved
     if (legacy != null && legacy in policy.codes) return legacy
     return policy.defaultCode
+}
+
+/** Clipboard retention as a max age; null = until cleared, 0 = history off. */
+internal fun clipboardMaxAgeMs(history: String, days: Int): Long? = when (history) {
+    Prefs.CLIPBOARD_OFF -> 0L
+    Prefs.CLIPBOARD_DAYS ->
+        days.coerceIn(Prefs.MIN_CLIPBOARD_DAYS, Prefs.MAX_CLIPBOARD_DAYS) * 24L * 3_600_000L
+    else -> null
 }

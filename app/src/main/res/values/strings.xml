@@ -73,10 +73,10 @@
     <string name="pref_clipboard_history">Clipboard history</string>
     <string-array name="clipboard_history_options">
         <item>Off</item>
-        <item>Keep 1 hour</item>
-        <item>Keep 1 day</item>
+        <item>Keep for a number of days</item>
         <item>Keep until cleared</item>
     </string-array>
+    <string name="pref_clipboard_days">Days to keep (1 to 365)</string>
     <string name="btn_clear_clipboard">Clear clipboard history</string>
     <string name="confirm_clear_clipboard">Delete the keyboard\'s clipboard history?</string>
     <string name="cleared_clipboard">Clipboard history cleared</string>
