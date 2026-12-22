@@ -177,10 +177,24 @@ class WhisperKeyboardService : InputMethodService() {
         val clip = cm.primaryClip ?: return
         if (clip.itemCount == 0) return
         if (isSensitive(clip.description)) return
-        if (prefs?.incognito == true) return
+        val p = prefs ?: return
+        if (p.incognito || p.clipboardHistory == Prefs.CLIPBOARD_OFF) return
+        if (inPrivateField()) return
         val text = clip.getItemAt(0).coerceToText(this)?.toString() ?: return
-        clipboardStore.capture(text, System.currentTimeMillis())
+        clipboardStore.capture(text, System.currentTimeMillis(), p.clipboardMaxAgeMs())
         controller?.onClipboardChanged()
+    }
+
+    /**
+     * The field the keyboard is attached to is private: a password field, or
+     * one that opts out of personalized learning (e.g. a browser's private
+     * tab). Errs on the side of not capturing when that field is no longer
+     * in front.
+     */
+    private fun inPrivateField(): Boolean {
+        val info = currentInputEditorInfo ?: return false
+        if (info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0) return true
+        return TypingRules.isPasswordField(info.inputType)
     }
 
     private fun isSensitive(desc: ClipDescription): Boolean {
