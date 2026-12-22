@@ -6,7 +6,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
-class UnigramStoreTest {
+class ContractionLearningTest {
     @get:Rule val tmp = TemporaryFolder()
 
     @Test
