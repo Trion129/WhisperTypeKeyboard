@@ -207,6 +207,16 @@
                     android:id="@+id/switch_enter_new_line"
                     style="@style/SettingsSwitch"
                     android:text="@string/pref_enter_new_line" />
+                <View style="@style/SettingsDivider" />
+                <androidx.appcompat.widget.SwitchCompat
+                    android:id="@+id/switch_swipe_typing"
+                    style="@style/SettingsSwitch"
+                    android:text="@string/pref_swipe_typing" />
+                <View style="@style/SettingsDivider" />
+                <androidx.appcompat.widget.SwitchCompat
+                    android:id="@+id/switch_block_offensive"
+                    style="@style/SettingsSwitch"
+                    android:text="@string/pref_block_offensive" />
 
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>

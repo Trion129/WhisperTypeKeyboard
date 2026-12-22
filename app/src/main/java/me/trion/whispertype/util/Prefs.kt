@@ -58,6 +58,16 @@ class Prefs(context: Context) {
         get() = prefs.getBoolean(KEY_SENTENCE_CAPS, true)
         set(value) = prefs.edit().putBoolean(KEY_SENTENCE_CAPS, value).apply()
 
+    /** Swipe typing: slide across the letters to type a word. */
+    var swipeTyping: Boolean
+        get() = prefs.getBoolean(KEY_SWIPE_TYPING, true)
+        set(value) = prefs.edit().putBoolean(KEY_SWIPE_TYPING, value).apply()
+
+    /** Leave offensive words out of suggestions (unless the user has typed them). */
+    var blockOffensive: Boolean
+        get() = prefs.getBoolean(KEY_BLOCK_OFFENSIVE, true)
+        set(value) = prefs.edit().putBoolean(KEY_BLOCK_OFFENSIVE, value).apply()
+
     var enterNewLine: Boolean
         get() = prefs.getBoolean(KEY_ENTER_NEW_LINE, false)
         set(value) = prefs.edit().putBoolean(KEY_ENTER_NEW_LINE, value).apply()
@@ -111,6 +121,8 @@ class Prefs(context: Context) {
 
     companion object {
         const val KEY_HAPTIC = "haptic"
+        const val KEY_SWIPE_TYPING = "swipe_typing"
+        const val KEY_BLOCK_OFFENSIVE = "block_offensive"
         const val KEY_AUTO_SPACE = "auto_space"
         const val KEY_INCOGNITO = "incognito"
         const val KEY_DOUBLE_SPACE_PERIOD = "double_space_period"

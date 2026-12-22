@@ -56,6 +56,89 @@ class KeyboardController(
     private val recorder = AudioRecorder()
     private val limiter = RecordingLimiter()
     private val mainHandler = Handler(Looper.getMainLooper())
+
+    private var swipeDecoder: SwipeDecoder? = null
+
+    /** Swipe words are decoded here, off the main thread, one at a time (the decoder reuses buffers). */
+    private val swipeWorker = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread({
+            // The user is waiting for the word: keep this off the slow cores.
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_DISPLAY)
+            r.run()
+        }, "WhisperType-Swipe").apply { isDaemon = true }
+    }
+
+    /** The touch on a letter key that may turn into a swipe. */
+    private class SwipeState(
+        val view: View,
+        val downX: Float,
+        val downY: Float,
+        /** Characters the touch-down typed (the letter, plus an automatic space); removed if it becomes a swipe. */
+        val typedOnDown: Int,
+        val uppercase: Boolean,
+    ) {
+        var active = false
+        var count = 0
+        var xs = FloatArray(256)
+        var ys = FloatArray(256)
+
+        fun add(x: Float, y: Float) {
+            if (count == xs.size) {
+                xs = xs.copyOf(count * 2)
+                ys = ys.copyOf(count * 2)
+            }
+            xs[count] = x
+            ys[count] = y
+            count++
+        }
+    }
+
+    private var swipe: SwipeState? = null
+
+    /** A finished swipe whose word is being decoded on [swipeWorker]. */
+    private class PendingSwipe(val result: java.util.concurrent.Future<List<String>>, val uppercase: Boolean)
+
+    private var pendingSwipe: PendingSwipe? = null
+
+    /**
+     * The word the last swipe typed, while the cursor is still right after it.
+     * Cleared when the field changes or the cursor moves away, so backspace
+     * and the auto-space only act on the word that was just swiped.
+     */
+    private var lastSwipeWord: String? = null
+        set(value) {
+            field = value
+            swipeCursor = -1
+            if (value == null) swipeAlternatives = emptyList()
+        }
+    private var swipeAlternatives: List<String> = emptyList()
+
+    /** Cursor position right after [lastSwipeWord]; -1 until the editor reports it. */
+    private var swipeCursor = -1
+
+    /** Characters the last letter key press committed (the letter plus any automatic space). */
+    private var lastCharCommitLength = 0
+
+    private val swipeTrail: SwipeTrail by lazy {
+        val c = ContextCompat.getColor(context, R.color.key_text)
+        SwipeTrail(
+            android.graphics.Color.argb(150, android.graphics.Color.red(c), android.graphics.Color.green(c), android.graphics.Color.blue(c)),
+            6f * context.resources.displayMetrics.density,
+        ).also { root.overlay.add(it) }
+    }
+
+    /** Suggestions refresh after the keystroke's own work, once per burst of keys. */
+    private val suggestionsTask = Runnable { refreshSuggestionsNow() }
+    /**
+     * Suggestions are computed here, off the main thread: a cache-missing emoji
+     * search and the first dictionary/emoji index build take 100+ ms on a phone.
+     */
+    private val suggestWorker = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "WhisperType-Suggest").apply { isDaemon = true }
+    }
+    /** Bumped per request; results for an older request are dropped. */
+    private var suggestionRequest = 0
+    private val suggestionChips = ArrayList<TextView>(MAX_SUGGESTIONS)
     private val unigramStore = UnigramStore(File(context.filesDir, "unigrams.json"))
 
     private val statusText: TextView = root.findViewById(R.id.status_text)
@@ -108,6 +191,8 @@ class KeyboardController(
     private enum class EmojiPanelMode { BROWSE, SEARCH }
 
     init {
+        // Build the swipe index off the main thread, before the first swipe.
+        if (prefs.swipeTyping) swipeWorker.execute { runCatching { swipeDecoder() } }
         settingsBtn.setOnClickListener {
             val intent = Intent(context, SettingsActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -130,6 +215,7 @@ class KeyboardController(
 
     fun onStartInput() {
         autoCapCancelled = false
+        lastSwipeWord = null
         if (!isListening && !isTranscribing) {
             refreshReadyStatus()
         }
@@ -141,20 +227,30 @@ class KeyboardController(
     }
 
     fun onFinishInput() {
+        // The field is going away: a swipe still decoding is dropped, not typed elsewhere.
+        pendingSwipe = null
+        lastSwipeWord = null
         if (isListening) cancelCurrentRecording()
         // Chips belong to the field that was just left.
         showAutofillChips(emptyList())
         activePopup?.dismiss()
         activePopup = null
+        val layoutChanged = mode != KeyboardLayout.Mode.LETTERS || panel != Panel.NONE ||
+            emojiPanelMode != EmojiPanelMode.BROWSE
         emojiSearchSession.clear()
         emojiPanelMode = EmojiPanelMode.BROWSE
         mode = KeyboardLayout.Mode.LETTERS
         closePanel()
-        rebuildKeys()
+        // Rebuilding recreates every key view; only do it when the next show needs a different layout.
+        if (layoutChanged) rebuildKeys()
     }
 
     fun destroy() {
+        swipeWorker.shutdownNow()
         deleteJob?.let { mainHandler.removeCallbacks(it) }
+        mainHandler.removeCallbacks(suggestionsTask)
+        suggestionRequest++
+        suggestWorker.shutdownNow()
         cancelCurrentRecording()
         activePopup?.dismiss()
         activePopup = null
@@ -165,7 +261,17 @@ class KeyboardController(
     }
 
     /** The cursor moved; auto capitalization depends on the text before it. */
-    fun onSelectionChanged() {
+    fun onSelectionChanged(selStart: Int, selEnd: Int) {
+        if (lastSwipeWord != null) {
+            if (swipeCursor == -1) {
+                // Waiting for the editor to report the cursor after the word. A swap
+                // deletes and then types, so an update in between is skipped.
+                if (selStart == selEnd && swipedWordBeforeCursor()) swipeCursor = selStart
+            } else if (selStart != selEnd || selStart != swipeCursor) {
+                // The cursor moved away from the swiped word.
+                lastSwipeWord = null
+            }
+        }
         refreshKeyLabels()
     }
 
@@ -245,10 +351,15 @@ class KeyboardController(
             for (i in 0 until row.childCount) {
                 val child = row.getChildAt(i)
                 val key = child.tag as? KeyDef ?: continue
+                // Runs on every cursor move: only touch views whose look actually changes.
                 when (child) {
-                    is Button -> child.text = displayLabel(key, uppercase)
+                    is Button -> {
+                        val label = displayLabel(key, uppercase)
+                        if (child.text.toString() != label) child.text = label
+                    }
                     is ImageButton -> if (key.type == KeyType.SHIFT) {
-                        child.alpha = if (shiftState == ShiftState.OFF) 0.7f else 1f
+                        val alpha = if (shiftState == ShiftState.OFF) 0.7f else 1f
+                        if (child.alpha != alpha) child.alpha = alpha
                     }
                 }
             }
@@ -444,25 +555,31 @@ class KeyboardController(
         }
     }
 
-    private fun onKey(key: KeyDef) {
+    /** [uppercase]: the case already read for this press, so it is not read twice. */
+    private fun onKey(key: KeyDef, uppercase: Boolean? = null) {
+        finishPendingSwipe()
         if (routeEmojiSearchKey(key)) return
         val ic = inputConnectionProvider() ?: return
         when (key.type) {
             KeyType.CHAR -> {
-                val text = if (shouldUppercase()) {
+                val text = if (uppercase ?: shouldUppercase()) {
                     key.shiftLabel.ifEmpty { key.label.uppercase() }
                 } else {
                     key.label
                 }
-                commitTyped(text)
+                // A letter right after a swiped word starts a new word.
+                val committed = if (text.first().isLetterOrDigit() && swipedWordBeforeCursor()) " $text" else text
+                lastSwipeWord = null
+                commitTyped(committed)
+                lastCharCommitLength = committed.length
                 if (shiftState == ShiftState.ONCE) {
                     shiftState = ShiftState.OFF
                     refreshKeyLabels()
                 }
             }
-            KeyType.SPACE -> commitSpace()
-            KeyType.COMMA -> commitTyped(",")
-            KeyType.PERIOD -> commitTyped(".")
+            KeyType.SPACE -> { lastSwipeWord = null; commitSpace() }
+            KeyType.COMMA -> { lastSwipeWord = null; commitTyped(",") }
+            KeyType.PERIOD -> { lastSwipeWord = null; commitTyped(".") }
             KeyType.ENTER -> {
                 learnCurrentWord()
                 val imeOptions = editorInfoProvider()?.imeOptions ?: 0
@@ -548,8 +665,11 @@ class KeyboardController(
 
 
     private fun commitTyped(text: String) {
+        // Learn the word the punctuation ends before committing it; afterwards
+        // the text before the cursor ends in the punctuation and no word is found.
+        // An apostrophe continues the word ("don't"), so it does not end one.
+        if (text.any { !it.isLetter() && !TypingRules.isApostrophe(it) }) learnCurrentWord()
         inputConnectionProvider()?.commitText(text, 1)
-        if (text.any { !it.isLetter() }) learnCurrentWord()
         refreshSuggestions()
     }
 
@@ -561,12 +681,22 @@ class KeyboardController(
             now - lastSpaceAt < 500 &&
             TypingRules.shouldDoubleSpacePeriod(before, fieldVariation())
         ) {
+            ic.beginBatchEdit()
             ic.deleteSurroundingText(1, 0)
             ic.commitText(". ", 1)
+            ic.endBatchEdit()
             lastSpaceAt = 0L
         } else {
             learnCurrentWord()
-            ic.commitText(" ", 1)
+            if (TypingRules.shouldCapitalizeLoneI(before, fieldVariation(), prefs.sentenceCaps)) {
+                // "i" on its own is the pronoun: "i " becomes "I ".
+                ic.beginBatchEdit()
+                ic.deleteSurroundingText(1, 0)
+                ic.commitText("I ", 1)
+                ic.endBatchEdit()
+            } else {
+                ic.commitText(" ", 1)
+            }
             lastSpaceAt = now
         }
         refreshSuggestions()
@@ -576,18 +706,204 @@ class KeyboardController(
         view.setOnTouchListener { v, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                    if (swipe?.active == true) return@setOnTouchListener true // a second finger mid-swipe
                     v.isPressed = true
                     performHaptic()
+                    val uppercase = shouldUppercase()
                     onKey(key)
+                    swipeDown(v, event, key, uppercase)
                     true
                 }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_CANCEL -> {
+                MotionEvent.ACTION_MOVE -> {
+                    swipeMove(v, event)
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
                     v.isPressed = false
+                    swipeUp(v, event)
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    v.isPressed = false
+                    swipeCancel(v)
                     true
                 }
                 else -> true
             }
         }
+    }
+
+    /** Swipe typing applies to letters on the letter layout, in ordinary text fields (not passwords, URLs or email). */
+    private fun swipeAllowed(key: KeyDef): Boolean =
+        prefs.swipeTyping &&
+            key.type == KeyType.CHAR &&
+            key.label.length == 1 && key.label[0].lowercaseChar() in 'a'..'z' &&
+            mode == KeyboardLayout.Mode.LETTERS &&
+            panel == Panel.NONE &&
+            !isEmojiSearchActive() &&
+            !isListening && !isTranscribing &&
+            fieldVariation() == FieldVariation.NORMAL
+
+    private fun swipeDown(v: View, event: MotionEvent, key: KeyDef, uppercase: Boolean) {
+        swipe = null
+        if (event.actionMasked != MotionEvent.ACTION_DOWN || !swipeAllowed(key)) return
+        swipe = SwipeState(v, event.rawX, event.rawY, lastCharCommitLength, uppercase).also { it.add(event.rawX, event.rawY) }
+    }
+
+    /** Tracks the touch; true once it is a swipe (the key's tap and long press are then off). */
+    private fun swipeMove(v: View, event: MotionEvent): Boolean {
+        val s = swipe ?: return false
+        if (s.view !== v) return false
+        if (!s.active) {
+            val dx = event.rawX - s.downX
+            val dy = event.rawY - s.downY
+            val threshold = SWIPE_START_KEYS * v.width
+            if (dx * dx + dy * dy < threshold * threshold) return false
+            // It is a swipe: take back what the touch-down typed.
+            s.active = true
+            v.isPressed = false
+            activePopup?.dismiss()
+            lastSwipeWord = null
+            inputConnectionProvider()?.deleteSurroundingText(s.typedOnDown, 0)
+            val origin = IntArray(2).also { root.getLocationOnScreen(it) }
+            swipeTrail.setBounds(0, 0, root.width, root.height)
+            swipeTrail.start(s.xs[0] - origin[0], s.ys[0] - origin[1])
+        }
+        val origin = IntArray(2).also { root.getLocationOnScreen(it) }
+        // Offsets between this view's coordinates and the screen, for historical points.
+        val ox = event.rawX - event.x
+        val oy = event.rawY - event.y
+        for (h in 0 until event.historySize) {
+            val x = event.getHistoricalX(h) + ox
+            val y = event.getHistoricalY(h) + oy
+            s.add(x, y)
+            swipeTrail.lineTo(x - origin[0], y - origin[1])
+        }
+        s.add(event.rawX, event.rawY)
+        swipeTrail.lineTo(event.rawX - origin[0], event.rawY - origin[1])
+        return true
+    }
+
+    /** Ends the touch; true if it was a swipe (and its word has been typed). */
+    private fun swipeUp(v: View, event: MotionEvent): Boolean {
+        val s = swipe ?: return false
+        swipe = null
+        if (s.view !== v || !s.active) return false
+        s.add(event.rawX, event.rawY)
+        swipeTrail.fadeOut()
+        val geometry = keyGeometry() ?: return true
+        val learned = unigramStore.snapshot()
+        if (swipeWorker.isShutdown) return true
+        // Decode off the main thread so a long word never stalls a frame; the
+        // word is typed when ready, or as soon as the next key needs it.
+        val task = java.util.concurrent.FutureTask {
+            try {
+                swipeDecoder().decode(s.xs, s.ys, s.count, geometry, learned)
+            } catch (_: Exception) {
+                emptyList()
+            }
+        }
+        val pending = PendingSwipe(task, s.uppercase)
+        pendingSwipe = pending
+        swipeWorker.execute {
+            task.run()
+            mainHandler.post { if (pendingSwipe === pending) finishPendingSwipe() }
+        }
+        return true
+    }
+
+    /**
+     * Types the pending swipe's word now, waiting briefly for the decode if
+     * needed: called before anything else edits the text, so the swiped word
+     * always lands before what follows it.
+     */
+    private fun finishPendingSwipe() {
+        val pending = pendingSwipe ?: return
+        pendingSwipe = null
+        val words = try {
+            pending.result.get(SWIPE_WAIT_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
+        } catch (_: Exception) {
+            emptyList()
+        }
+        if (words.isNotEmpty()) commitSwipe(words, pending.uppercase)
+    }
+
+    private fun swipeCancel(v: View) {
+        val s = swipe ?: return
+        if (s.view !== v) return
+        swipe = null
+        if (s.active) swipeTrail.fadeOut()
+    }
+
+    /** Screen-space centres of the letter keys on the current layout. */
+    private fun keyGeometry(): SwipeDecoder.KeyGeometry? {
+        val xs = FloatArray(26) { Float.NaN }
+        val ys = FloatArray(26) { Float.NaN }
+        var width = 0
+        val loc = IntArray(2)
+        for (row in rows) {
+            for (i in 0 until row.childCount) {
+                val child = row.getChildAt(i)
+                val key = child.tag as? KeyDef ?: continue
+                if (key.type != KeyType.CHAR || key.label.length != 1) continue
+                val letter = key.label[0].lowercaseChar()
+                if (letter !in 'a'..'z' || child.width == 0) continue
+                child.getLocationOnScreen(loc)
+                xs[letter - 'a'] = loc[0] + child.width / 2f
+                ys[letter - 'a'] = loc[1] + child.height / 2f
+                if (width == 0) width = child.width
+            }
+        }
+        if (width == 0) return null
+        return SwipeDecoder.KeyGeometry(xs, ys, width.toFloat())
+    }
+
+    /** Types the best swiped word (a space first if needed); the others become suggestions. */
+    private fun commitSwipe(words: List<String>, uppercase: Boolean) {
+        val ic = inputConnectionProvider() ?: return
+        val cased = words.map { word ->
+            when {
+                shiftState == ShiftState.LOCKED -> word.uppercase()
+                uppercase -> word.replaceFirstChar { it.uppercaseChar() }
+                else -> word
+            }
+        }
+        val before = ic.getTextBeforeCursor(1, 0)?.toString().orEmpty()
+        ic.beginBatchEdit()
+        if (before.isNotEmpty() && TypingRules.needsSpaceBeforeWord(before.last())) {
+            learnCurrentWord()
+            ic.commitText(" ", 1)
+        }
+        ic.commitText(cased[0], 1)
+        ic.endBatchEdit()
+        if (shiftState == ShiftState.ONCE) {
+            shiftState = ShiftState.OFF
+            refreshKeyLabels()
+        }
+        lastSwipeWord = cased[0]
+        swipeAlternatives = cased
+        refreshSuggestions()
+    }
+
+    /** Whether [word] (default: the last swiped word) is still right before the cursor. */
+    private fun swipedWordBeforeCursor(word: String? = lastSwipeWord): Boolean {
+        if (word.isNullOrEmpty()) return false
+        val before = inputConnectionProvider()?.getTextBeforeCursor(word.length + 1, 0)?.toString() ?: return false
+        return before.endsWith(word)
+    }
+
+    @Synchronized
+    private fun swipeDecoder(): SwipeDecoder {
+        swipeDecoder?.let { return it }
+        fun lines(path: String) = try {
+            context.assets.open(path).bufferedReader().readLines()
+                .map { it.trim() }
+                .filter { it.isNotEmpty() && !it.startsWith("#") }
+        } catch (_: Exception) {
+            emptyList()
+        }
+        return SwipeDecoder(lines("dictionary/en.txt"), lines("dictionary/swipe_blocklist.txt").toSet())
+            .also { swipeDecoder = it }
     }
 
     private fun bindKeyWithPopup(view: View, key: KeyDef) {
@@ -606,19 +922,23 @@ class KeyboardController(
         view.setOnTouchListener { v, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                    if (swipe?.active == true) return@setOnTouchListener true // a second finger mid-swipe
                     activePopup?.dismiss()
                     longPressed = false
                     highlighted = -1
                     uppercaseAtPress = shouldUppercase()
                     v.isPressed = true
                     performHaptic()
-                    onKey(key)
+                    onKey(key, uppercaseAtPress)
+                    swipeDown(v, event, key, uppercaseAtPress)
                     v.postDelayed(longPressRunnable, 300)
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
                     if (longPressed) {
                         highlighted = highlightPopup(event.rawX)
+                    } else if (swipeMove(v, event)) {
+                        v.removeCallbacks(longPressRunnable)
                     } else if (!KeyTouch.insideView(event.x, event.y, v.width, v.height)) {
                         v.removeCallbacks(longPressRunnable)
                     }
@@ -627,6 +947,8 @@ class KeyboardController(
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
                     v.removeCallbacks(longPressRunnable)
                     v.isPressed = false
+                    if (!longPressed && swipeUp(v, event)) return@setOnTouchListener true
+                    swipe = null
                     if (longPressed) {
                         val current = resolvedPopups(key, uppercaseAtPress)
                         val label = if (highlighted in current.indices) current[highlighted] else null
@@ -766,6 +1088,7 @@ class KeyboardController(
     }
 
     private fun deleteOnce() {
+        finishPendingSwipe()
         if (isEmojiSearchActive()) {
             emojiSearchSession.backspace()
             showEmojiPanel()
@@ -776,6 +1099,13 @@ class KeyboardController(
         if (!selected.isNullOrEmpty()) {
             ic.commitText("", 1)
         } else {
+            val swiped = lastSwipeWord
+            lastSwipeWord = null
+            if (swiped != null && swipedWordBeforeCursor(swiped)) {
+                // Backspace right after a swipe deletes the whole word.
+                ic.deleteSurroundingText(swiped.length, 0)
+                return
+            }
             val before = ic.getTextBeforeCursor(32, 0)?.toString().orEmpty()
             val n = TypingRules.previousGraphemeLength(before).coerceAtLeast(1)
             ic.deleteSurroundingText(n, 0)
@@ -976,6 +1306,7 @@ class KeyboardController(
         }
     }
 
+    @Synchronized
     private fun engine(): SuggestionEngine {
         suggestionEngine?.let { return it }
         val words = try {
@@ -985,62 +1316,126 @@ class KeyboardController(
         } catch (_: Exception) {
             emptyList()
         }
-        return SuggestionEngine(words).also { suggestionEngine = it }
+        val offensive = try {
+            context.assets.open("dictionary/en_offensive.txt").bufferedReader().readLines()
+                .map { it.trim() }
+                .filter { it.isNotEmpty() && !it.startsWith("#") }
+                .toSet()
+        } catch (_: Exception) {
+            emptySet()
+        }
+        return SuggestionEngine(words, offensive).also { suggestionEngine = it }
     }
 
-    private fun currentWord(before: String): String {
-        val i = before.indexOfLast { !it.isLetter() }
-        return if (i < 0) before else before.substring(i + 1)
-    }
+    private fun currentWord(before: String): String = TypingRules.currentWord(before)
 
+    /**
+     * Schedules a suggestion refresh after the current touch event, so a
+     * keystroke's character and pressed state are not held up by it; a burst
+     * of fast keys coalesces into one refresh.
+     */
     private fun refreshSuggestions() {
+        mainHandler.removeCallbacks(suggestionsTask)
+        mainHandler.post(suggestionsTask)
+    }
+
+    private fun refreshSuggestionsNow() {
         if (isListening || isTranscribing) return
-        suggestionRow.removeAllViews()
         if (!suggestionsAllowed()) {
             // Never read or echo the text of a password / no-suggestions field.
-            lastSuggestions = emptyList()
-            incognitoGlyph.visibility = if (isPrivate()) View.VISIBLE else View.GONE
+            // Also invalidate any in-flight suggestion job from the previous field.
+            suggestionRequest++
+            showSuggestions(emptyList())
             return
         }
+        // Read the text on the main thread (InputConnection), compute in the background.
         val before = inputConnectionProvider()?.getTextBeforeCursor(CURRENT_WORD_CONTEXT_LENGTH, 0)?.toString().orEmpty()
-        val prefix = currentWord(before)
-        val words = engine().suggest(prefix, unigramStore.snapshot(), 3)
-        val emojis = emojiSuggestionEngine.suggest(before, 2)
-        lastSuggestions = SuggestionComposer.compose(words, emojis, 3)
-        val density = context.resources.displayMetrics.density
-        lastSuggestions.forEach { item ->
-            val chip = TextView(context).apply {
-                when (item) {
-                    is SuggestionItem.Word -> text = item.text
-                    is SuggestionItem.Emoji -> {
-                        text = item.candidate.item.emoji
-                        contentDescription = item.candidate.item.name
-                    }
+        // Right after a swipe: the other likely words, the typed one in the middle (tap to swap).
+        val swiped = lastSwipeWord
+        if (swiped != null && before.endsWith(swiped) && swipeAlternatives.size > 1) {
+            suggestionRequest++ // drop any background result still on its way
+            val others = swipeAlternatives.filter { it != swiped }
+            val words = listOfNotNull(others.getOrNull(0), swiped, others.getOrNull(1))
+            showSuggestions(SuggestionComposer.compose(words, emptyList(), MAX_SUGGESTIONS))
+            return
+        }
+        val request = ++suggestionRequest
+        val allowOffensive = !prefs.blockOffensive
+        if (suggestWorker.isShutdown) return
+        suggestWorker.execute {
+            val items = try {
+                val words = engine().suggest(
+                    currentWord(before),
+                    unigramStore.snapshot(),
+                    MAX_SUGGESTIONS,
+                    allowOffensive = allowOffensive,
+                )
+                val emojis = emojiSuggestionEngine.suggest(before, 2)
+                SuggestionComposer.compose(words, emojis, MAX_SUGGESTIONS)
+            } catch (_: Exception) {
+                emptyList()
+            }
+            mainHandler.post {
+                if (request == suggestionRequest && !isListening && !isTranscribing) showSuggestions(items)
+            }
+        }
+    }
+
+    /** Updates the reused chips: only text and visibility change, no views are added. */
+    private fun showSuggestions(items: List<SuggestionItem>) {
+        lastSuggestions = items
+        ensureSuggestionChips()
+        suggestionChips.forEachIndexed { i, chip ->
+            val item = items.getOrNull(i)
+            if (item == null) {
+                if (chip.visibility != View.GONE) chip.visibility = View.GONE
+            } else {
+                val label = when (item) {
+                    is SuggestionItem.Word -> item.text
+                    is SuggestionItem.Emoji -> item.candidate.item.emoji
                 }
+                if (chip.text.toString() != label) chip.text = label
+                chip.contentDescription = (item as? SuggestionItem.Emoji)?.candidate?.item?.name
+                chip.tag = item
+                if (chip.visibility != View.VISIBLE) chip.visibility = View.VISIBLE
+            }
+        }
+        val glyph = if (isPrivate()) View.VISIBLE else View.GONE
+        if (incognitoGlyph.visibility != glyph) incognitoGlyph.visibility = glyph
+    }
+
+    private fun ensureSuggestionChips() {
+        if (suggestionChips.isNotEmpty()) return
+        val density = context.resources.displayMetrics.density
+        suggestionRow.removeAllViews()
+        repeat(MAX_SUGGESTIONS) {
+            val chip = TextView(context).apply {
                 gravity = Gravity.CENTER
                 setTextColor(ContextCompat.getColor(context, R.color.key_text))
                 textSize = 14f
                 setPadding((10 * density).toInt(), 0, (10 * density).toInt(), 0)
-                setOnClickListener { applySuggestion(item) }
+                visibility = View.GONE
+                setOnClickListener { v -> (v.tag as? SuggestionItem)?.let(::applySuggestion) }
             }
-            suggestionRow.addView(
-                chip,
-                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
-            )
+            suggestionChips += chip
+            suggestionRow.addView(chip, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f))
         }
-        incognitoGlyph.visibility = if (isPrivate()) View.VISIBLE else View.GONE
     }
 
     private fun applySuggestion(item: SuggestionItem) {
+        finishPendingSwipe()
         val ic = inputConnectionProvider() ?: return
         when (item) {
             is SuggestionItem.Word -> {
                 val prefix = currentWord(
                     ic.getTextBeforeCursor(CURRENT_WORD_CONTEXT_LENGTH, 0)?.toString().orEmpty()
                 )
+                val swapping = lastSwipeWord != null && swipedWordBeforeCursor()
                 if (prefix.isNotEmpty()) ic.deleteSurroundingText(prefix.length, 0)
                 ic.commitText(item.text, 1)
                 if (mayLearn()) unigramStore.learn(item.text)
+                // Swapping a swiped word: the new one still deletes whole / gets a space before the next letter.
+                lastSwipeWord = if (swapping) item.text else null
             }
             is SuggestionItem.Emoji -> {
                 val replacement = item.candidate.replacement
@@ -1055,7 +1450,9 @@ class KeyboardController(
     private fun learnCurrentWord() {
         if (!mayLearn()) return
         val before = inputConnectionProvider()?.getTextBeforeCursor(CURRENT_WORD_CONTEXT_LENGTH, 0)?.toString().orEmpty()
-        val word = currentWord(before)
+        // Inner apostrophes belong to the word, so "don't" is never learned as "don"
+        // (UnigramStore skips words with an apostrophe); a trailing one ("dogs'") is dropped.
+        val word = TypingRules.wordToLearn(before)
         if (word.length >= 2) unigramStore.learn(word)
     }
 
@@ -1094,6 +1491,7 @@ class KeyboardController(
         panelHost.layoutParams = panelHost.layoutParams.apply { this.height = height }
     }
 
+    @Synchronized
     private fun catalog(): EmojiCatalog {
         emojiCatalog?.let { return it }
         val parsed = try {
@@ -1312,6 +1710,13 @@ class KeyboardController(
     }
     private companion object {
         const val CURRENT_WORD_CONTEXT_LENGTH = 64
+
+        /** Longest the next key waits for a swipe still decoding (decodes take a few ms). */
+        const val SWIPE_WAIT_MS = 300L
+
+        /** A touch that moves this many key widths from where it went down becomes a swipe. */
+        const val SWIPE_START_KEYS = 0.5f
+        const val MAX_SUGGESTIONS = 3
         const val SEARCH_PANEL_HEIGHT_DP = 112
         const val BROWSE_PANEL_HEIGHT_DP = 162
     }
