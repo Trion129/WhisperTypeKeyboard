@@ -1,0 +1,8 @@
+1.7.0: Swipe typing, live dictation and more. Thanks to CadenGithubB.
+- New: swipe typing.
+- New: live dictation shows words as you speak (Nemotron streaming model).
+- New: a bigger English word list; offensive words aren't suggested.
+- New: settings in pages, vibration strength, how long to keep clipboard history.
+- Faster key presses.
+- Fix: a lone "i" becomes "I" when auto capitals are on.
+- Fix: a dictation is copied, not lost, when you switch fields.

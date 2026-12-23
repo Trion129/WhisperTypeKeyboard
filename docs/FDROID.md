@@ -39,8 +39,8 @@ This guide prepares and submits **me.trion.whispertype** to the main F-Droid rep
 
 4. **ABI-split APKs and binary URLs**  
    The release build produces one APK per ABI (`armeabi-v7a`, `arm64-v8a`,
-   `x86`, `x86_64`). Version codes are `base * 10 + offset` per ABI - for 1.6.3
-   (base 16) that is 161, 162, 163, 164 - and the fdroiddata recipe uses `binary:`
+   `x86`, `x86_64`). Version codes are `base * 10 + offset` per ABI - for 1.7.0
+   (base 17) that is 171, 172, 173, 174 - and the fdroiddata recipe uses `binary:`
    URLs pointing at the GitHub release assets plus `AllowedAPKSigningKeys` so
    each ABI APK is verified against the known signing key.
 
