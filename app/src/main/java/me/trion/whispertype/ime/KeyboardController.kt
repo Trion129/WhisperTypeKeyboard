@@ -72,29 +72,19 @@ class KeyboardController(
     /** The touch on a letter key that may turn into a swipe. */
     private class SwipeState(
         val view: View,
-        val downX: Float,
-        val downY: Float,
+        val touch: SwipeTouch,
         /** Characters the touch-down typed (the letter, plus an automatic space); removed if it becomes a swipe. */
         val typedOnDown: Int,
         val uppercase: Boolean,
-    ) {
-        var active = false
-        var count = 0
-        var xs = FloatArray(256)
-        var ys = FloatArray(256)
-
-        fun add(x: Float, y: Float) {
-            if (count == xs.size) {
-                xs = xs.copyOf(count * 2)
-                ys = ys.copyOf(count * 2)
-            }
-            xs[count] = x
-            ys[count] = y
-            count++
-        }
-    }
+    )
 
     private var swipe: SwipeState? = null
+
+    /** When the last letter key went down (event time), unless that touch became a swipe. */
+    private var lastLetterDownAt = 0L
+
+    /** Types the space of a space bar that is still held down; null when it is not, or is already typed. */
+    private var heldSpace: (() -> Unit)? = null
 
     /** A finished swipe whose word is being decoded on [swipeWorker]. */
     private class PendingSwipe(val result: java.util.concurrent.Future<List<String>>, val uppercase: Boolean)
@@ -252,6 +242,8 @@ class KeyboardController(
     fun onFinishInput() {
         // The field is going away: a swipe still decoding is dropped, not typed elsewhere.
         pendingSwipe = null
+        dropSwipe()
+        heldSpace = null
         lastSwipeWord = null
         // Leaving the field stops listening but keeps what was said. A recording
         // is transcribed: typed if the user comes back to the same field,
@@ -606,9 +598,8 @@ class KeyboardController(
     }
 
     private fun bindSpace(view: View, key: KeyDef) {
-        var longPressed = false
         val longPress = Runnable {
-            longPressed = true
+            heldSpace = null
             performHaptic()
             cursorVisible = !cursorVisible
             cursorBar.visibility = if (cursorVisible) View.VISIBLE else View.GONE
@@ -617,21 +608,24 @@ class KeyboardController(
         view.setOnTouchListener { v, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
-                    longPressed = false
                     v.isPressed = true
+                    swipe?.touch?.keepAsTap()
+                    heldSpace = {
+                        v.removeCallbacks(longPress)
+                        performHaptic()
+                        onKey(key)
+                    }
                     v.postDelayed(longPress, 400)
                     true
                 }
                 MotionEvent.ACTION_UP -> {
                     v.removeCallbacks(longPress)
                     v.isPressed = false
-                    if (!longPressed) {
-                        performHaptic()
-                        onKey(key)
-                    }
+                    typeHeldSpace()
                     true
                 }
                 MotionEvent.ACTION_CANCEL -> {
+                    heldSpace = null
                     v.removeCallbacks(longPress)
                     v.isPressed = false
                     true
@@ -641,9 +635,28 @@ class KeyboardController(
         }
     }
 
+    private fun typeHeldSpace() {
+        val type = heldSpace ?: return
+        heldSpace = null
+        type()
+    }
+
+    /**
+     * Called before a key or suggestion changes the text, so fast typing with
+     * two thumbs lands in the order the keys went down: a space still held is
+     * typed (it otherwise waits for the lift, for its long press), and so is a
+     * swiped word still decoding. A letter still held stays a tap: turning into
+     * a swipe now would take back a character that is no longer the last one.
+     */
+    private fun beforeEdit() {
+        typeHeldSpace()
+        swipe?.touch?.keepAsTap()
+        finishPendingSwipe()
+    }
+
     /** [uppercase]: the case already read for this press, so it is not read twice. */
     private fun onKey(key: KeyDef, uppercase: Boolean? = null) {
-        finishPendingSwipe()
+        beforeEdit()
         if (routeEmojiSearchKey(key)) return
         val ic = inputConnectionProvider() ?: return
         when (key.type) {
@@ -789,12 +802,16 @@ class KeyboardController(
     }
 
     private fun bindPressKey(view: View, key: KeyDef) {
+        var ignored = false
         view.setOnTouchListener { v, event ->
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) ignored = isSecondFingerMidSwipe(v)
+            if (ignored) return@setOnTouchListener true
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
-                    if (swipe?.active == true) return@setOnTouchListener true // a second finger mid-swipe
+                    if (isSwiping(v)) return@setOnTouchListener true // a second finger on the swipe's first key
                     v.isPressed = true
                     performHaptic()
+                    beforeEdit() // the case depends on the text before this key
                     val uppercase = shouldUppercase()
                     onKey(key)
                     swipeDown(v, event, key, uppercase)
@@ -831,52 +848,90 @@ class KeyboardController(
             fieldVariation() == FieldVariation.NORMAL
 
     private fun swipeDown(v: View, event: MotionEvent, key: KeyDef, uppercase: Boolean) {
+        val sinceLastLetter = event.eventTime - lastLetterDownAt
+        if (key.type == KeyType.CHAR) lastLetterDownAt = event.eventTime
         swipe = null
         if (event.actionMasked != MotionEvent.ACTION_DOWN || !swipeAllowed(key)) return
-        swipe = SwipeState(v, event.rawX, event.rawY, lastCharCommitLength, uppercase).also { it.add(event.rawX, event.rawY) }
+        val touch = SwipeTouch(
+            x = event.rawX,
+            y = event.rawY,
+            downTime = event.eventTime,
+            whileTyping = sinceLastLetter < SWIPE_TUNING.typingMillis,
+            tuning = SWIPE_TUNING,
+            slop = v.width * SLIDE_KEYS,
+            keyGeometry = ::keyGeometry,
+        )
+        // Two thumbs typing: the next letter goes down before the last one lifts.
+        if (otherCharKeyHeld(v)) touch.keepAsTap()
+        swipe = SwipeState(v, touch, lastCharCommitLength, uppercase)
+    }
+
+    private fun otherCharKeyHeld(v: View): Boolean = rows.any { row ->
+        (0 until row.childCount).any { i ->
+            val child = row.getChildAt(i)
+            child !== v && child.isPressed && (child.tag as? KeyDef)?.type == KeyType.CHAR
+        }
+    }
+
+    /** Whether the finger that went down on [v] is swiping. */
+    private fun isSwiping(v: View): Boolean = swipe?.let { it.view === v && it.touch.isSwipe } == true
+
+    /**
+     * A new touch on [v] while another finger is swiping: that touch types
+     * nothing. A swipe whose key is gone, or was pressed anew, ended unseen.
+     */
+    private fun isSecondFingerMidSwipe(v: View): Boolean {
+        val s = swipe ?: return false
+        if (!s.touch.isSwipe) return false
+        if (s.view !== v && s.view.isAttachedToWindow) return true
+        dropSwipe()
+        return false
     }
 
     /** Tracks the touch; true once it is a swipe (the key's tap and long press are then off). */
     private fun swipeMove(v: View, event: MotionEvent): Boolean {
         val s = swipe ?: return false
         if (s.view !== v) return false
-        if (!s.active) {
-            val dx = event.rawX - s.downX
-            val dy = event.rawY - s.downY
-            val threshold = SWIPE_START_KEYS * v.width
-            if (dx * dx + dy * dy < threshold * threshold) return false
-            // It is a swipe: take back what the touch-down typed.
-            s.active = true
-            v.isPressed = false
-            activePopup?.dismiss()
-            lastSwipeWord = null
-            inputConnectionProvider()?.deleteSurroundingText(s.typedOnDown, 0)
-            val origin = IntArray(2).also { root.getLocationOnScreen(it) }
-            swipeTrail.setBounds(0, 0, root.width, root.height)
-            swipeTrail.start(s.xs[0] - origin[0], s.ys[0] - origin[1])
-        }
-        val origin = IntArray(2).also { root.getLocationOnScreen(it) }
+        val touch = s.touch
+        val wasSwipe = touch.isSwipe
+        var drawn = touch.count
         // Offsets between this view's coordinates and the screen, for historical points.
         val ox = event.rawX - event.x
         val oy = event.rawY - event.y
         for (h in 0 until event.historySize) {
-            val x = event.getHistoricalX(h) + ox
-            val y = event.getHistoricalY(h) + oy
-            s.add(x, y)
-            swipeTrail.lineTo(x - origin[0], y - origin[1])
+            touch.add(event.getHistoricalX(h) + ox, event.getHistoricalY(h) + oy, event.getHistoricalEventTime(h))
         }
-        s.add(event.rawX, event.rawY)
-        swipeTrail.lineTo(event.rawX - origin[0], event.rawY - origin[1])
+        if (!touch.add(event.rawX, event.rawY, event.eventTime)) return false
+        val origin = IntArray(2).also { root.getLocationOnScreen(it) }
+        if (!wasSwipe) {
+            // It is a swipe: take back what the touch-down typed.
+            v.isPressed = false
+            activePopup?.dismiss()
+            lastSwipeWord = null
+            lastLetterDownAt = 0L
+            inputConnectionProvider()?.deleteSurroundingText(s.typedOnDown, 0)
+            swipeTrail.setBounds(0, 0, root.width, root.height)
+            swipeTrail.start(touch.xs[0] - origin[0], touch.ys[0] - origin[1])
+            drawn = 1
+        }
+        for (i in drawn until touch.count) swipeTrail.lineTo(touch.xs[i] - origin[0], touch.ys[i] - origin[1])
         return true
     }
+
+    /** Whether the touch on [v] has slid too far to be a long press. */
+    private fun hasSlid(v: View): Boolean =
+        swipe?.let { it.view === v && it.touch.farthest >= v.width * SLIDE_KEYS } == true
 
     /** Ends the touch; true if it was a swipe (and its word has been typed). */
     private fun swipeUp(v: View, event: MotionEvent): Boolean {
         val s = swipe ?: return false
+        // Another finger lifted: the touch on s.view goes on.
+        if (s.view !== v) return false
+        val swiped = swipeMove(v, event)
         swipe = null
-        if (s.view !== v || !s.active) return false
-        s.add(event.rawX, event.rawY)
+        if (!swiped) return false
         swipeTrail.fadeOut()
+        val touch = s.touch
         val geometry = keyGeometry() ?: return true
         val learned = unigramStore.snapshot()
         if (swipeWorker.isShutdown) return true
@@ -884,7 +939,7 @@ class KeyboardController(
         // word is typed when ready, or as soon as the next key needs it.
         val task = java.util.concurrent.FutureTask {
             try {
-                swipeDecoder().decode(s.xs, s.ys, s.count, geometry, learned)
+                swipeDecoder().decode(touch.xs, touch.ys, touch.count, geometry, learned)
             } catch (_: Exception) {
                 emptyList()
             }
@@ -914,11 +969,15 @@ class KeyboardController(
         if (words.isNotEmpty()) commitSwipe(words, pending.uppercase)
     }
 
+    /** Forgets the touch on [v], if it is the one being tracked. */
     private fun swipeCancel(v: View) {
+        if (swipe?.view === v) dropSwipe()
+    }
+
+    private fun dropSwipe() {
         val s = swipe ?: return
-        if (s.view !== v) return
         swipe = null
-        if (s.active) swipeTrail.fadeOut()
+        if (s.touch.isSwipe) swipeTrail.fadeOut()
     }
 
     /** Screen-space centres of the letter keys on the current layout. */
@@ -1005,13 +1064,17 @@ class KeyboardController(
             highlighted = -1
         }
 
+        var ignored = false
         view.setOnTouchListener { v, event ->
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) ignored = isSecondFingerMidSwipe(v)
+            if (ignored) return@setOnTouchListener true
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
-                    if (swipe?.active == true) return@setOnTouchListener true // a second finger mid-swipe
+                    if (isSwiping(v)) return@setOnTouchListener true // a second finger on the swipe's first key
                     activePopup?.dismiss()
                     longPressed = false
                     highlighted = -1
+                    beforeEdit() // the case depends on the text before this key
                     uppercaseAtPress = shouldUppercase()
                     v.isPressed = true
                     performHaptic()
@@ -1025,7 +1088,7 @@ class KeyboardController(
                         highlighted = highlightPopup(event.rawX)
                     } else if (swipeMove(v, event)) {
                         v.removeCallbacks(longPressRunnable)
-                    } else if (!KeyTouch.insideView(event.x, event.y, v.width, v.height)) {
+                    } else if (hasSlid(v) || !KeyTouch.insideView(event.x, event.y, v.width, v.height)) {
                         v.removeCallbacks(longPressRunnable)
                     }
                     true
@@ -1034,7 +1097,7 @@ class KeyboardController(
                     v.removeCallbacks(longPressRunnable)
                     v.isPressed = false
                     if (!longPressed && swipeUp(v, event)) return@setOnTouchListener true
-                    swipe = null
+                    swipeCancel(v)
                     if (longPressed) {
                         val current = resolvedPopups(key, uppercaseAtPress)
                         val label = if (highlighted in current.indices) current[highlighted] else null
@@ -1049,6 +1112,7 @@ class KeyboardController(
                 MotionEvent.ACTION_CANCEL -> {
                     v.removeCallbacks(longPressRunnable)
                     v.isPressed = false
+                    swipeCancel(v)
                     activePopup?.dismiss()
                     true
                 }
@@ -1174,7 +1238,7 @@ class KeyboardController(
     }
 
     private fun deleteOnce() {
-        finishPendingSwipe()
+        beforeEdit()
         if (isEmojiSearchActive()) {
             emojiSearchSession.backspace()
             showEmojiPanel()
@@ -1654,7 +1718,7 @@ class KeyboardController(
     }
 
     private fun applySuggestion(item: SuggestionItem) {
-        finishPendingSwipe()
+        beforeEdit()
         val ic = inputConnectionProvider() ?: return
         when (item) {
             is SuggestionItem.Word -> {
@@ -1947,8 +2011,10 @@ class KeyboardController(
         /** Longest the next key waits for a swipe still decoding (decodes take a few ms). */
         const val SWIPE_WAIT_MS = 300L
 
-        /** A touch that moves this many key widths from where it went down becomes a swipe. */
-        const val SWIPE_START_KEYS = 0.5f
+        val SWIPE_TUNING = SwipeTouch.Tuning()
+
+        /** A touch that slid this many key widths is no longer a long press (and may be a swipe). */
+        const val SLIDE_KEYS = 0.5f
         const val MAX_SUGGESTIONS = 3
         const val SEARCH_PANEL_HEIGHT_DP = 112
         const val BROWSE_PANEL_HEIGHT_DP = 162
