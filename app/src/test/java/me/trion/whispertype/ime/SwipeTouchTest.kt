@@ -106,6 +106,18 @@ class SwipeTouchTest {
     }
 
     @Test
+    fun `the second tap of a double letter never becomes a swipe`() {
+        val random = Random(9)
+        repeat(20_000) {
+            val start = center('a' + random.nextInt(26), random.nextFloat() - 0.5f, (random.nextFloat() - 0.5f) * 1.3f)
+            val angle = random.nextFloat() * 2 * PI
+            val slide = 1.9f * w * random.nextFloat()
+            val end = Point(start.x + slide * cos(angle).toFloat(), start.y + slide * sin(angle).toFloat())
+            assertFalse(touch(listOf(start, end), 30L + random.nextInt(270), whileTyping = true).isSwipe)
+        }
+    }
+
+    @Test
     fun `sliding onto the neighbouring key is still a tap, however slow`() {
         for (pair in listOf("ok", "ko", "we", "as", "er", "lk", "io", "op", "nm", "hj")) {
             for (millis in listOf(40L, 100L, 250L, 600L)) {

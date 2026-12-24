@@ -1,6 +1,7 @@
 package me.trion.whispertype.ime
 
 import android.content.Context
+import android.graphics.Rect
 import android.os.SystemClock
 import android.view.InputDevice
 import android.view.MotionEvent
@@ -114,6 +115,57 @@ class TypingTouchTest {
     }
 
     @Test
+    fun quickDoubleTapsTypeTheLetterTwice() {
+        // The second tap comes 60 ms after the first lifts, lands off centre and slides.
+        val slides = listOf(0f to 0.8f, 0f to -0.8f, -0.7f to 0.3f, 0f to 0f)
+        val wrong = ArrayList<String>()
+        for (letter in "oletsprfmcngd") {
+            for ((dx, dy) in slides) {
+                setText("x ")
+                val name = letter.toString()
+                play(
+                    Finger(0, 60, key(name)),
+                    Finger(120, 190, key(name, 0.2f, 0.1f), key(name, 0.2f + dx, 0.1f + dy)),
+                )
+                val typed = settledText()
+                if (typed != "x $letter$letter") wrong.add("$letter$letter slid ($dx, $dy): '$typed'")
+            }
+        }
+        assertTrue("${wrong.size} of 52 double taps went wrong: $wrong", wrong.isEmpty())
+    }
+
+    @Test
+    fun aSecondTapBeforeTheFirstLiftsTypesTheLetterTwice() {
+        for (name in listOf("o", "l", "t", "s")) {
+            setText("x ")
+            play(
+                Finger(0, 100, key(name, -0.2f), key(name, -0.2f, 0.6f)),
+                Finger(60, 170, key(name, 0.2f), key(name, 0.2f, 0.7f)),
+            )
+            assertEquals("x $name$name", settledText())
+        }
+    }
+
+    @Test
+    fun wordsWithDoubleLettersTypedFast() {
+        val wrong = ArrayList<String>()
+        for (word in listOf("letter", "book", "hello", "keep", "off", "apple", "tomorrow", "class")) {
+            setText("x ")
+            // A key every 110 ms, each tap sliding: down on repeated letters, up or sideways on others.
+            val fingers = word.mapIndexed { i, c ->
+                val from = i * 110L
+                val repeated = i > 0 && word[i - 1] == c
+                val slide = if (repeated) key("$c", dy = 0.7f) else key("$c", dx = 0.3f, dy = -0.2f)
+                Finger(from, from + if (i % 3 == 0) 125 else 80, key("$c"), slide)
+            }
+            play(*fingers.toTypedArray())
+            val typed = settledText()
+            if (typed != "x $word") wrong.add("$word: '$typed'")
+        }
+        assertTrue("Typed wrong: $wrong", wrong.isEmpty())
+    }
+
+    @Test
     fun aSwipeTypesItsWord() {
         play(Finger(0, 480, key("h"), key("e"), key("l"), key("o")))
         assertTyped("x hello")
@@ -159,9 +211,15 @@ class TypingTouchTest {
 
     /** A point on a key: its centre, plus an offset in letter key widths. */
     private fun key(name: String, dx: Float = 0f, dy: Float = 0f): Point {
-        val width = checkNotNull(device.findObject(By.desc("key-q"))).visibleBounds.width()
-        val bounds = checkNotNull(device.findObject(By.desc("key-$name"))) { "No key $name" }.visibleBounds
+        val width = bounds("q").width()
+        val bounds = bounds(name)
         return Point(bounds.exactCenterX() + dx * width, bounds.exactCenterY() + dy * width)
+    }
+
+    private val keyBounds = HashMap<String, Rect>()
+
+    private fun bounds(name: String): Rect = keyBounds.getOrPut(name) {
+        checkNotNull(device.findObject(By.desc("key-$name"))) { "No key $name" }.visibleBounds
     }
 
     /** Sends the fingers' touches, reported every 8 ms, in real time. */
@@ -216,6 +274,25 @@ class TypingTouchTest {
         while (fieldText() != expected && SystemClock.uptimeMillis() < deadline) SystemClock.sleep(50)
         SystemClock.sleep(400)
         assertEquals(expected, fieldText())
+    }
+
+    /** The text once it has stopped changing. */
+    private fun settledText(): String {
+        SystemClock.sleep(200)
+        device.waitForIdle()
+        var last = fieldText()
+        while (true) {
+            SystemClock.sleep(150)
+            val now = fieldText()
+            if (now == last) return now
+            last = now
+        }
+    }
+
+    private fun setText(text: String) = activityRule.scenario.onActivity { activity ->
+        val field = activity.findViewById<EditText>(R.id.test_input)
+        field.setText(text)
+        field.setSelection(text.length)
     }
 
     private fun fieldText(): String {
