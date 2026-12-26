@@ -83,8 +83,16 @@ class KeyboardController(
     /** When the last letter key went down (event time), unless that touch became a swipe. */
     private var lastLetterDownAt = 0L
 
-    /** Types the space of a space bar that is still held down; null when it is not, or is already typed. */
-    private var heldSpace: (() -> Unit)? = null
+    /** A space typed by a space bar that is still held: a long press takes it back. */
+    private class HeldSpace(
+        val typed: String,
+        /** What [typed] replaced ("i" for "I ", a space for ". "). */
+        val replaced: String,
+        /** The word the space ended; learned once the space is final. */
+        val word: String?,
+    )
+
+    private var heldSpace: HeldSpace? = null
 
     /** A finished swipe whose word is being decoded on [swipeWorker]. */
     private class PendingSwipe(val result: java.util.concurrent.Future<List<String>>, val uppercase: Boolean)
@@ -243,7 +251,7 @@ class KeyboardController(
         // The field is going away: a swipe still decoding is dropped, not typed elsewhere.
         pendingSwipe = null
         dropSwipe()
-        heldSpace = null
+        settleSpace()
         lastSwipeWord = null
         // Leaving the field stops listening but keeps what was said. A recording
         // is transcribed: typed if the user comes back to the same field,
@@ -597,9 +605,18 @@ class KeyboardController(
         }
     }
 
+    /**
+     * Space types on touch-down like the letters. A long press (the cursor
+     * bar) takes it back, unless another key was pressed in the meantime.
+     * Selected text could not be brought back, so then the space waits for
+     * the lift.
+     */
     private fun bindSpace(view: View, key: KeyDef) {
+        var waiting = false
         val longPress = Runnable {
-            heldSpace = null
+            if (!waiting && heldSpace == null) return@Runnable
+            waiting = false
+            takeBackSpace()
             performHaptic()
             cursorVisible = !cursorVisible
             cursorBar.visibility = if (cursorVisible) View.VISIBLE else View.GONE
@@ -609,25 +626,27 @@ class KeyboardController(
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
                     v.isPressed = true
-                    swipe?.touch?.keepAsTap()
-                    heldSpace = {
-                        v.removeCallbacks(longPress)
-                        performHaptic()
-                        onKey(key)
-                    }
+                    performHaptic()
+                    waiting = !inputConnectionProvider()?.getSelectedText(0).isNullOrEmpty()
+                    if (!waiting) onKey(key)
                     v.postDelayed(longPress, 400)
                     true
                 }
                 MotionEvent.ACTION_UP -> {
                     v.removeCallbacks(longPress)
                     v.isPressed = false
-                    typeHeldSpace()
+                    if (waiting) {
+                        waiting = false
+                        onKey(key)
+                    }
+                    settleSpace()
                     true
                 }
                 MotionEvent.ACTION_CANCEL -> {
-                    heldSpace = null
                     v.removeCallbacks(longPress)
                     v.isPressed = false
+                    waiting = false
+                    takeBackSpace()
                     true
                 }
                 else -> false
@@ -635,21 +654,38 @@ class KeyboardController(
         }
     }
 
-    private fun typeHeldSpace() {
-        val type = heldSpace ?: return
+    /** The held space stays: learn the word it ended. */
+    private fun settleSpace() {
+        val space = heldSpace ?: return
         heldSpace = null
-        type()
+        space.word?.let { unigramStore.learn(it) }
+    }
+
+    /** Puts the text back as it was before the held space. */
+    private fun takeBackSpace() {
+        val space = heldSpace ?: return
+        heldSpace = null
+        lastSpaceAt = 0L
+        val ic = inputConnectionProvider() ?: return
+        // The app may have changed or refused the space; never delete anything else.
+        val before = ic.getTextBeforeCursor(space.typed.length, 0)?.toString().orEmpty()
+        if (before.isNotEmpty() && before != space.typed) return
+        ic.beginBatchEdit()
+        ic.deleteSurroundingText(space.typed.length, 0)
+        if (space.replaced.isNotEmpty()) ic.commitText(space.replaced, 1)
+        ic.endBatchEdit()
+        refreshSuggestions()
     }
 
     /**
      * Called before a key or suggestion changes the text, so fast typing with
-     * two thumbs lands in the order the keys went down: a space still held is
-     * typed (it otherwise waits for the lift, for its long press), and so is a
-     * swiped word still decoding. A letter still held stays a tap: turning into
-     * a swipe now would take back a character that is no longer the last one.
+     * two thumbs lands in the order the keys went down: a held space is final,
+     * and a swiped word still decoding is typed. A letter still held stays a
+     * tap: turning into a swipe now would take back a character that is no
+     * longer the last one.
      */
     private fun beforeEdit() {
-        typeHeldSpace()
+        settleSpace()
         swipe?.touch?.keepAsTap()
         finishPendingSwipe()
     }
@@ -775,7 +811,7 @@ class KeyboardController(
     private fun commitSpace() {
         val ic = inputConnectionProvider() ?: return
         val now = System.currentTimeMillis()
-        val before = ic.getTextBeforeCursor(8, 0)?.toString() ?: ""
+        val before = ic.getTextBeforeCursor(CURRENT_WORD_CONTEXT_LENGTH, 0)?.toString() ?: ""
         if (prefs.doubleSpacePeriod &&
             now - lastSpaceAt < 500 &&
             TypingRules.shouldDoubleSpacePeriod(before, fieldVariation())
@@ -785,16 +821,19 @@ class KeyboardController(
             ic.commitText(". ", 1)
             ic.endBatchEdit()
             lastSpaceAt = 0L
+            heldSpace = HeldSpace(". ", replaced = " ", word = null)
         } else {
-            learnCurrentWord()
+            val word = TypingRules.wordToLearn(before).takeIf { it.length >= 2 && mayLearn() }
             if (TypingRules.shouldCapitalizeLoneI(before, fieldVariation(), prefs.sentenceCaps)) {
                 // "i" on its own is the pronoun: "i " becomes "I ".
                 ic.beginBatchEdit()
                 ic.deleteSurroundingText(1, 0)
                 ic.commitText("I ", 1)
                 ic.endBatchEdit()
+                heldSpace = HeldSpace("I ", replaced = "i", word = null)
             } else {
                 ic.commitText(" ", 1)
+                heldSpace = HeldSpace(" ", replaced = "", word = word)
             }
             lastSpaceAt = now
         }

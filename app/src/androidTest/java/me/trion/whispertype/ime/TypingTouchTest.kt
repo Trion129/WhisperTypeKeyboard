@@ -115,6 +115,32 @@ class TypingTouchTest {
     }
 
     @Test
+    fun spaceIsTypedBeforeTheFingerLifts() {
+        play(Finger(0, 60, key("o")))
+        var whileHeld = ""
+        play(Finger(0, 300, key("space")), onTime = { if (it == 200L) whileHeld = fieldText() })
+        assertEquals("x o ", whileHeld)
+        assertTyped("x o ")
+    }
+
+    @Test
+    fun holdingTheSpaceBarTakesTheSpaceBack() {
+        play(Finger(0, 60, key("o")))
+        play(Finger(0, 700, key("space")))
+        assertTyped("x o")
+        play(Finger(0, 700, key("space"))) // hides the cursor bar again
+        assertTyped("x o")
+    }
+
+    @Test
+    fun holdingTheSpaceBarRestoresALoneI() {
+        play(Finger(0, 60, key("i")))
+        play(Finger(0, 700, key("space")))
+        assertTyped("x i")
+        play(Finger(0, 700, key("space")))
+    }
+
+    @Test
     fun quickDoubleTapsTypeTheLetterTwice() {
         // The second tap comes 60 ms after the first lifts, lands off centre and slides.
         val slides = listOf(0f to 0.8f, 0f to -0.8f, -0.7f to 0.3f, 0f to 0f)
@@ -223,7 +249,7 @@ class TypingTouchTest {
     }
 
     /** Sends the fingers' touches, reported every 8 ms, in real time. */
-    private fun play(vararg fingers: Finger) {
+    private fun play(vararg fingers: Finger, onTime: (Long) -> Unit = {}) {
         val start = SystemClock.uptimeMillis() + 20
         val down = ArrayList<Int>()
         var downTime = 0L
@@ -265,6 +291,7 @@ class TypingTouchTest {
                 }
             }
             if (time % 8 == 0L && down.isNotEmpty()) send(MotionEvent.ACTION_MOVE, time)
+            onTime(time)
         }
     }
 
