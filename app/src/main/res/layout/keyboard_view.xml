@@ -173,13 +173,14 @@
         android:id="@+id/bottom_bar"
         android:layout_width="match_parent"
         android:layout_height="46dp"
-        android:paddingHorizontal="14dp">
+        android:layoutDirection="ltr">
 
         <ImageView
             android:id="@+id/btn_ime_switch"
             android:layout_width="44dp"
             android:layout_height="44dp"
             android:layout_gravity="start|center_vertical"
+            android:layout_marginStart="14dp"
             android:background="@drawable/bottom_bar_button"
             android:contentDescription="@string/cd_switch_keyboard"
             android:padding="10dp"
@@ -187,14 +188,19 @@
             android:tint="@color/key_text"
             android:visibility="gone" />
 
+        <!-- As wide as the return key above it and flush with the screen edge:
+             a small round target here was easy to miss. -->
         <ImageView
             android:id="@+id/btn_mic"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
-            android:layout_gravity="end|center_vertical"
-            android:background="@drawable/bottom_bar_button"
+            android:layout_width="96dp"
+            android:layout_height="match_parent"
+            android:layout_gravity="end"
+            android:background="@drawable/mic_button"
             android:contentDescription="key-mic"
-            android:padding="10dp"
+            android:paddingStart="45dp"
+            android:paddingTop="9dp"
+            android:paddingEnd="23dp"
+            android:paddingBottom="9dp"
             android:src="@drawable/ic_mic" />
     </FrameLayout>
 </LinearLayout>
