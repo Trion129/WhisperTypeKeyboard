@@ -246,9 +246,10 @@ class KeyboardController(
         heldSpace = null
         lastSwipeWord = null
         // Leaving the field stops listening but keeps what was said. A recording
-        // is transcribed: typed if the user comes back to the same field,
-        // otherwise copied. Live dictation keeps the words already shown, and
+        // is transcribed and copied, never typed: another chat's message box can
+        // look the same as this field. Live dictation keeps the words already shown, and
         // anything still being decoded is dropped so it can't land in another field.
+        dictationTarget.leave()
         if (liveTextOwner != null) cancelCurrentRecording() else if (isListening) stopAndTranscribe()
         // Chips belong to the field that was just left.
         showAutofillChips(emptyList())
@@ -309,8 +310,8 @@ class KeyboardController(
         "${it.packageName}|${it.fieldId}|${it.fieldName}|${it.inputType}"
     }
 
-    /** The field a dictation was started in; null when none is running. */
-    private var dictationField: String? = null
+    /** The field the running dictation was started in. */
+    private val dictationTarget = DictationTarget()
 
     /** The dictation was started in a private field: its clip is marked sensitive. */
     private var dictationPrivate = false
@@ -320,8 +321,7 @@ class KeyboardController(
      * dictation started: its text must not be typed there.
      */
     private fun dictationFieldChanged(): Boolean {
-        val target = dictationField ?: return false
-        return currentFieldKey() != target
+        return dictationTarget.lost(currentFieldKey())
     }
 
     /**
@@ -1319,7 +1319,7 @@ class KeyboardController(
             return
         }
         isListening = true
-        dictationField = currentFieldKey()
+        dictationTarget.start(currentFieldKey())
         dictationPrivate = isPrivate()
         micButton?.isSelected = true
         setStatus(context.getString(R.string.status_listening), warning = false, showStatus = true)
@@ -1531,11 +1531,11 @@ class KeyboardController(
         if (out.isEmpty()) return true
         val ic = inputConnectionProvider()
         if (ic == null || dictationFieldChanged()) {
-            dictationField = null
+            dictationTarget.clear()
             keepDictation(out)
             return false
         }
-        dictationField = null
+        dictationTarget.clear()
 
         val textBefore = ic.getTextBeforeCursor(64, 0)?.toString().orEmpty()
         if (prefs.sentenceCaps) {
