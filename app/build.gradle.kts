@@ -5,7 +5,7 @@ plugins {
 
 android {
     namespace = "me.trion.whispertype"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "me.trion.whispertype"

@@ -2,9 +2,13 @@
 <resources>
     <style name="Theme.WhisperType" parent="Theme.Material3.Dark.NoActionBar">
         <item name="colorPrimary">@color/accent</item>
-        <item name="colorOnPrimary">@color/key_text</item>
+        <item name="colorOnPrimary">@color/on_surface</item>
         <item name="android:statusBarColor">@color/surface</item>
         <item name="android:navigationBarColor">@color/surface</item>
         <item name="android:windowBackground">@color/surface</item>
     </style>
+
+    <!-- Keyboard view: follows the system day/night setting unless the
+         Keyboard theme preference forces light or dark. -->
+    <style name="Theme.WhisperType.Keyboard" parent="Theme.Material3.DayNight.NoActionBar" />
 </resources>
