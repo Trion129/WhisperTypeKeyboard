@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Round touch target for the globe / mic under the keys; red disc while recording. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_selected="true">
+        <shape android:shape="oval">
+            <solid android:color="@color/key_bg_mic_active" />
+        </shape>
+    </item>
+    <item>
+        <ripple android:color="@color/key_ripple">
+            <item android:id="@android:id/mask">
+                <shape android:shape="oval">
+                    <solid android:color="#FFFFFFFF" />
+                </shape>
+            </item>
+        </ripple>
+    </item>
+</selector>

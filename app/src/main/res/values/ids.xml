@@ -5,4 +5,5 @@
     <item name="emoji_search_back" type="id" />
     <item name="emoji_search_clear" type="id" />
     <item name="emoji_result_grid" type="id" />
+    <item name="key_look" type="id" />
 </resources>

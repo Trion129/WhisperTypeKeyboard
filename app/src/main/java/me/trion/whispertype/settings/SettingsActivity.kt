@@ -93,6 +93,21 @@ class SettingsActivity : AppCompatActivity() {
             override fun onNothingSelected(parent: AdapterView<*>?) = Unit
         }
 
+        val themeIds = mapOf(
+            Prefs.THEME_SYSTEM to R.id.theme_system,
+            Prefs.THEME_LIGHT to R.id.theme_light,
+            Prefs.THEME_DARK to R.id.theme_dark,
+        )
+        findViewById<android.widget.RadioGroup>(R.id.theme_group).apply {
+            check(themeIds.getValue(prefs.keyboardTheme))
+            setOnCheckedChangeListener { _, checkedId ->
+                themeIds.entries.firstOrNull { it.value == checkedId }?.let { prefs.keyboardTheme = it.key }
+            }
+        }
+        findViewById<androidx.appcompat.widget.SwitchCompat>(R.id.switch_split).apply {
+            isChecked = prefs.splitKeyboard
+            setOnCheckedChangeListener { _, checked -> prefs.splitKeyboard = checked }
+        }
         val hapticLabel = findViewById<TextView>(R.id.haptic_level_label)
         val hapticLevel = findViewById<android.widget.SeekBar>(R.id.haptic_level)
         val hapticNames = resources.getStringArray(R.array.haptic_levels)
@@ -236,6 +251,7 @@ class SettingsActivity : AppCompatActivity() {
 
     /** Section rows on the main page, the page each opens, and its title. */
     private val pages = listOf(
+        Triple(R.id.row_appearance, R.id.page_appearance, R.string.settings_appearance),
         Triple(R.id.row_typing, R.id.page_typing, R.string.settings_typing),
         Triple(R.id.row_voice, R.id.page_voice, R.string.settings_voice),
         Triple(R.id.row_privacy, R.id.page_privacy, R.string.settings_privacy),

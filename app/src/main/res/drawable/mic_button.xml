@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The mic under the keys: a round disc (red while recording, a ripple when
+     pressed) at the right of a much wider touch target. The insets match the
+     paddings of btn_mic in keyboard_view.xml. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_selected="true">
+        <inset
+            android:insetLeft="36dp"
+            android:insetRight="14dp">
+            <shape android:shape="oval">
+                <solid android:color="@color/key_bg_mic_active" />
+            </shape>
+        </inset>
+    </item>
+    <item>
+        <ripple android:color="@color/key_ripple">
+            <item android:id="@android:id/mask">
+                <inset
+                    android:insetLeft="36dp"
+                    android:insetRight="14dp">
+                    <shape android:shape="oval">
+                        <solid android:color="#FFFFFFFF" />
+                    </shape>
+                </inset>
+            </item>
+        </ripple>
+    </item>
+</selector>

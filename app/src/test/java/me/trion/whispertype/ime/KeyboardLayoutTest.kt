@@ -14,7 +14,7 @@ class KeyboardLayoutTest {
     }
 
     @Test
-    fun `every mode bottom row has mic space enter and no globe`() {
+    fun `every mode bottom row has space and enter and no globe`() {
         val modes = listOf(
             KeyboardLayout.letters,
             KeyboardLayout.numbers,
@@ -24,7 +24,6 @@ class KeyboardLayoutTest {
         modes.forEach { rows ->
             val bottom = rows.last()
             assertTrue(bottom.none { it.label == "🌐" })
-            assertTrue(bottom.any { it.type == KeyType.MIC })
             assertTrue(bottom.any { it.type == KeyType.SPACE })
             assertTrue(bottom.any { it.type == KeyType.ENTER })
         }
@@ -41,7 +40,7 @@ class KeyboardLayoutTest {
         val rows = KeyboardLayout.emojiSearch
 
         assertEquals(listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p"), rows[0].map { it.label })
-        assertEquals(listOf("a", "s", "d", "f", "g", "h", "j", "k", "l"), rows[1].map { it.label })
+        assertEquals(listOf("a", "s", "d", "f", "g", "h", "j", "k", "l"), rows[1].filter { it.type == KeyType.CHAR }.map { it.label })
         assertEquals(listOf("z", "x", "c", "v", "b", "n", "m"), rows[2].filter { it.type == KeyType.CHAR }.map { it.label })
         assertTrue(rows[2].any { it.type == KeyType.BACKSPACE })
 
@@ -74,5 +73,44 @@ class KeyboardLayoutTest {
     fun `parentheses long press to angle brackets`() {
         assertEquals("<", KeyPopupCatalog.popupsFor("(").first())
         assertEquals(">", KeyPopupCatalog.popupsFor(")").first())
+    }
+
+    @Test
+    fun `every row adds up to the same width so keys line up`() {
+        val all = listOf(
+            KeyboardLayout.letters,
+            KeyboardLayout.numbers,
+            KeyboardLayout.symbols,
+            KeyboardLayout.emojiSearch,
+        ).flatten() + listOf(KeyboardLayout.emoji.last())
+        all.forEach { row ->
+            assertEquals(row.joinToString { it.label }, KeyboardLayout.ROW_WEIGHT, row.sumOf { it.weight.toDouble() }.toFloat(), 0.001f)
+        }
+    }
+
+    @Test
+    fun `split puts the gap in the middle of the qwerty row`() {
+        val split = KeyboardMetrics.splitRow(KeyboardLayout.letters[0], 8f)
+        val gapAt = split.indexOfFirst { it.type == KeyType.SPACER }
+        assertEquals(listOf("q", "w", "e", "r", "t"), split.take(gapAt).map { it.label })
+        assertEquals(listOf("y", "u", "i", "o", "p"), split.drop(gapAt + 1).map { it.label })
+        assertEquals(8f, split[gapAt].weight, 0.001f)
+    }
+
+    @Test
+    fun `split cuts the space bar into one per half`() {
+        val split = KeyboardMetrics.splitRow(KeyboardLayout.letters.last(), 8f)
+        val gapAt = split.indexOfFirst { it.type == KeyType.SPACER }
+        assertEquals(KeyType.SPACE, split[gapAt - 1].type)
+        assertEquals(KeyType.SPACE, split[gapAt + 1].type)
+        val left = split.take(gapAt).sumOf { it.weight.toDouble() }
+        val right = split.drop(gapAt + 1).sumOf { it.weight.toDouble() }
+        assertEquals(left, right, 0.001)
+    }
+
+    @Test
+    fun `split gap grows with the screen and never collapses`() {
+        assertEquals(2f, KeyboardMetrics.splitGapWeight(300f), 0.001f)
+        assertTrue(KeyboardMetrics.splitGapWeight(840f) > 8f)
     }
 }

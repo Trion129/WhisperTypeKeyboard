@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="key_radius">6dp</dimen>
+    <!-- Row pitch; the visible cap is inset inside it so touch targets have no gaps. -->
+    <dimen name="key_row_height">54dp</dimen>
+</resources>

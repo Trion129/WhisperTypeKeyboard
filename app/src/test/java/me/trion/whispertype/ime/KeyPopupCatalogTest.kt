@@ -82,7 +82,7 @@ class KeyPopupCatalogTest {
         assertEquals(listOf("¢", "£", "€", "¥", "₹"), KeyPopupCatalog.popupsFor("$"))
         assertEquals(listOf("“", "”", "«", "»"), KeyPopupCatalog.popupsFor("\""))
         assertEquals(listOf("_", "–", "—", "•"), KeyPopupCatalog.popupsFor("-"))
-        assertEquals(listOf("\\", "|"), KeyPopupCatalog.popupsFor("/"))
+        assertEquals(listOf("\\", "|", "÷"), KeyPopupCatalog.popupsFor("/"))
     }
 
     @Test
