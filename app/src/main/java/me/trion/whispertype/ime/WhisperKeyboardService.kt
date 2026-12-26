@@ -8,16 +8,13 @@ import android.content.res.Configuration
 import android.content.pm.PackageManager
 import android.inputmethodservice.InputMethodService
 import android.os.Build
-import android.os.VibrationEffect
-import android.os.Vibrator
-import android.os.VibratorManager
-import android.view.ContextThemeWrapper
-import android.view.LayoutInflater
 import android.os.Bundle
 import android.util.Size
 import android.view.inputmethod.InlineSuggestionsRequest
 import android.view.inputmethod.InlineSuggestionsResponse
 import androidx.annotation.RequiresApi
+import android.view.ContextThemeWrapper
+import android.view.LayoutInflater
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
@@ -55,6 +52,15 @@ class WhisperKeyboardService : InputMethodService() {
         clipboard?.addPrimaryClipChangedListener(clipListener)
         capturePrimaryClip()
         hideSystemImeBar()
+    }
+
+    /**
+     * Recorded segments are deleted after transcription, but a crash or kill
+     * mid-transcription leaves them in the cache; nothing records at this point.
+     */
+    private fun deleteOrphanedRecordings() {
+        cacheDir.listFiles { f -> f.name.startsWith("whisper_segment_") && f.name.endsWith(".wav") }
+            ?.forEach { it.delete() }
     }
 
     /** Android asked us to draw our own keyboard-switch button (API 36+). */
@@ -103,15 +109,6 @@ class WhisperKeyboardService : InputMethodService() {
     /** The night flag the current keyboard view was drawn with. */
     private var builtNight: Boolean? = null
 
-    /**
-     * Recorded segments are deleted after transcription, but a crash or kill
-     * mid-transcription leaves them in the cache; nothing records at this point.
-     */
-    private fun deleteOrphanedRecordings() {
-        cacheDir.listFiles { f -> f.name.startsWith("whisper_segment_") && f.name.endsWith(".wav") }
-            ?.forEach { it.delete() }
-    }
-
     /** Bumped per autofill response; chips inflated for an older one are dropped. */
     private var autofillResponse = 0
 
@@ -123,7 +120,7 @@ class WhisperKeyboardService : InputMethodService() {
     override fun onCreateInlineSuggestionsRequest(uiExtras: Bundle): InlineSuggestionsRequest? {
         if (prefs?.autofillSuggestions == false) return null
         return try {
-            AutofillChips.request(this)
+            AutofillChips.request(keyboardContext())
         } catch (e: Exception) {
             android.util.Log.w("WhisperType", "Inline autofill request failed", e)
             null
@@ -158,6 +155,7 @@ class WhisperKeyboardService : InputMethodService() {
         }
         return true
     }
+
     override fun onCreateInputView(): View {
         // A view rebuilt after a fold/unfold or theme change replaces the old one.
         controller?.destroy()
@@ -239,6 +237,13 @@ class WhisperKeyboardService : InputMethodService() {
         }
     }
 
+    /** The night flag [keyboardContext] would resolve to, without building a context. */
+    private fun wantsNight(): Boolean = when (prefs?.keyboardTheme) {
+        Prefs.THEME_LIGHT -> false
+        Prefs.THEME_DARK -> true
+        else -> resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+    }
+
     private fun isNight(context: Context): Boolean =
         context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
             Configuration.UI_MODE_NIGHT_YES
@@ -250,7 +255,7 @@ class WhisperKeyboardService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         // The theme setting or the system dark mode changed since the view was drawn.
-        if (builtNight != null && builtNight != isNight(keyboardContext())) {
+        if (builtNight != null && builtNight != wantsNight()) {
             setInputView(onCreateInputView())
         }
         super.onStartInputView(info, restarting)
@@ -268,7 +273,7 @@ class WhisperKeyboardService : InputMethodService() {
         candidatesEnd: Int,
     ) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
-        controller?.onSelectionChanged()
+        controller?.onSelectionChanged(newSelStart, newSelEnd)
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
@@ -289,10 +294,23 @@ class WhisperKeyboardService : InputMethodService() {
         val clip = cm.primaryClip ?: return
         if (clip.itemCount == 0) return
         if (isSensitive(clip.description)) return
-        if (prefs?.incognito == true) return
+        val p = prefs ?: return
+        if (p.incognito || p.clipboardHistory == Prefs.CLIPBOARD_OFF) return
+        if (inPrivateField()) return
         val text = clip.getItemAt(0).coerceToText(this)?.toString() ?: return
-        clipboardStore.capture(text, System.currentTimeMillis())
+        clipboardStore.capture(text, System.currentTimeMillis(), p.clipboardMaxAgeMs())
         controller?.onClipboardChanged()
+    }
+
+    /**
+     * The field the keyboard is attached to is private (a password field, or one
+     * that opts out of personalized learning such as a browser's private tab).
+     * Errs on the side of not capturing when that field is no longer in front.
+     */
+    private fun inPrivateField(): Boolean {
+        val info = currentInputEditorInfo ?: return false
+        if (info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0) return true
+        return TypingRules.isPasswordField(info.inputType)
     }
 
     private fun isSensitive(desc: ClipDescription): Boolean {
@@ -307,27 +325,12 @@ class WhisperKeyboardService : InputMethodService() {
             PackageManager.PERMISSION_GRANTED
     }
 
+    /** Vibrators and effects are resolved once; every keypress vibrates. */
+    private val keyHaptics by lazy { KeyHaptics(this) }
+
     private fun haptic() {
-        if (prefs?.haptic != true) return
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val manager = getSystemService(VibratorManager::class.java)
-                manager?.defaultVibrator?.vibrate(
-                    VibrationEffect.createOneShot(12, VibrationEffect.DEFAULT_AMPLITUDE)
-                )
-            } else {
-                @Suppress("DEPRECATION")
-                val vibrator = getSystemService(VIBRATOR_SERVICE) as? Vibrator
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    vibrator?.vibrate(
-                        VibrationEffect.createOneShot(12, VibrationEffect.DEFAULT_AMPLITUDE)
-                    )
-                } else {
-                    @Suppress("DEPRECATION")
-                    vibrator?.vibrate(12)
-                }
-            }
-        } catch (_: Exception) {
-        }
+        val p = prefs ?: return
+        if (!p.haptic) return
+        keyHaptics.play(p.hapticLevel)
     }
 }

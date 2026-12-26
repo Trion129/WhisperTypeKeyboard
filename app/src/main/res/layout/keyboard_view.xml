@@ -16,6 +16,7 @@
     <!-- Toolbar: borderless like the iOS predictive bar. -->
     <LinearLayout
         android:id="@+id/status_bar"
+        android:baselineAligned="false"
         android:layout_width="match_parent"
         android:layout_height="40dp"
         android:gravity="center_vertical"
@@ -53,6 +54,7 @@
 
         <LinearLayout
             android:id="@+id/suggestion_row"
+        android:baselineAligned="false"
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
@@ -105,7 +107,7 @@
             android:tint="@color/key_text_secondary"
             android:visibility="gone" />
 
-<!-- Hides the keyboard: the arrow the system IME bar had before we drew our own. -->
+        <!-- Hides the keyboard: the arrow the system IME bar had before we drew our own. -->
         <ImageView
             android:id="@+id/btn_hide"
             android:layout_width="40dp"
@@ -135,27 +137,32 @@
 
     <LinearLayout
         android:id="@+id/row0"
+        android:baselineAligned="false"
         android:layout_width="match_parent"
         android:layout_height="@dimen/key_row_height"
         android:orientation="horizontal"
         android:visibility="gone" />
     <LinearLayout
         android:id="@+id/row1"
+        android:baselineAligned="false"
         android:layout_width="match_parent"
         android:layout_height="@dimen/key_row_height"
         android:orientation="horizontal" />
     <LinearLayout
         android:id="@+id/row2"
+        android:baselineAligned="false"
         android:layout_width="match_parent"
         android:layout_height="@dimen/key_row_height"
         android:orientation="horizontal" />
     <LinearLayout
         android:id="@+id/row3"
+        android:baselineAligned="false"
         android:layout_width="match_parent"
         android:layout_height="@dimen/key_row_height"
         android:orientation="horizontal" />
     <LinearLayout
         android:id="@+id/row4"
+        android:baselineAligned="false"
         android:layout_width="match_parent"
         android:layout_height="@dimen/key_row_height"
         android:orientation="horizontal" />

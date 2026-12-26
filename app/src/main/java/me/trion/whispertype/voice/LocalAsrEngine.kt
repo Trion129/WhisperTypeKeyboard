@@ -10,7 +10,8 @@ import java.util.WeakHashMap
 class LocalAsrEngine(private val context: Context) {
     private val downloader = ModelDownloader(context)
     private val prefs = Prefs(context)
-    private var engine: AsrEngine? = null
+    /** Written only under [engineLock]; volatile so [loadedStreamingEngine] can read it without the lock. */
+    @Volatile private var engine: AsrEngine? = null
     private var loadedModelId: String? = null
     private var loadedLanguage: String? = null
     private var loadedGeneration: String? = null
@@ -58,6 +59,43 @@ class LocalAsrEngine(private val context: Context) {
         val id = prefs.activeModelId
         return id.isNotBlank() && downloader.isInstalled(id)
     }
+
+    /** The active model streams (live dictation) rather than transcribing finished recordings. */
+    fun isStreamingModel(): Boolean =
+        isModelReady() && downloader.modelSpec(prefs.activeModelId)?.layout?.isStreaming == true
+
+    /**
+     * Runs [block] with the loaded streaming engine under the engine lock, so a
+     * model swap or release cannot happen mid-decode. Returns null (or the load
+     * error through [onError]) when no streaming engine is available.
+     */
+    fun <T> withStreamingEngine(onError: (String) -> Unit = {}, block: (SherpaStreamingEngine) -> T): T? =
+        synchronized(engineLock) {
+            val error = ensureLoaded()
+            if (error != null) {
+                onError(error)
+                return null
+            }
+            val streaming = engine as? SherpaStreamingEngine ?: return null
+            block(streaming)
+        }
+
+    /**
+     * Like [withStreamingEngine], but only if a streaming engine is already
+     * loaded: no model lookup or load. For the per-chunk calls of a running
+     * live session, which only need to know the model hasn't been swapped.
+     */
+    fun <T> withLoadedStreamingEngine(block: (SherpaStreamingEngine) -> T): T? =
+        synchronized(engineLock) {
+            val streaming = engine as? SherpaStreamingEngine ?: return null
+            block(streaming)
+        }
+
+    /**
+     * The streaming engine currently loaded, without loading one. Doesn't take
+     * the engine lock, so the main thread never waits for a model load.
+     */
+    fun loadedStreamingEngine(): SherpaStreamingEngine? = engine as? SherpaStreamingEngine
 
     fun currentModelTitle(): String {
         val id = prefs.activeModelId

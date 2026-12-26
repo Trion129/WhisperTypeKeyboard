@@ -26,4 +26,5 @@
     <color name="on_surface">#FFFFFFFF</color>
     <color name="on_surface_secondary">#FFAEAEB2</color>
     <color name="surface_card">#FF2C2C2E</color>
+    <color name="settings_divider">#FF3A3A3C</color>
 </resources>

@@ -1,0 +1,4 @@
+1.7.1: Typing fix.
+- Fix: double letters and fast taps no longer turn into swiped words.
+- A swipe now has to cross at least three keys, so tap short words like "we" and "ok".
+- Fix: a letter typed before you lift off the space bar now comes after the space.

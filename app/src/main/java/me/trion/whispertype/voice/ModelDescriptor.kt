@@ -27,7 +27,22 @@ sealed class ModelLayout {
     ) : ModelLayout() {
         override val requiredPaths: List<String> = listOf(encoder, decoder, tokens)
     }
+
+    /**
+     * Streaming (cache-aware) transducer: decodes while the user speaks, so the
+     * keyboard can show words live instead of transcribing finished recordings.
+     */
+    data class StreamingTransducer(
+        val encoder: String,
+        val decoder: String,
+        val joiner: String,
+        val tokens: String,
+    ) : ModelLayout() {
+        override val requiredPaths: List<String> = listOf(encoder, decoder, joiner, tokens)
+    }
 }
+
+val ModelLayout.isStreaming: Boolean get() = this is ModelLayout.StreamingTransducer
 
 sealed class LanguagePolicy {
     abstract fun effectiveLanguage(requested: String): String
@@ -84,6 +99,8 @@ fun defaultMaxSegmentMs(layout: ModelLayout): Long = when (layout) {
     is ModelLayout.NemoCtc -> 45_000L
     // NVIDIA: Canary models are designed for input under 40 seconds.
     is ModelLayout.Canary -> CANARY_MAX_SEGMENT_MS
+    // Streaming models read the microphone continuously; segments only bound the batch fallback.
+    is ModelLayout.StreamingTransducer -> MAX_SEGMENT_MS
 }
 
 fun validateMaxSegmentMs(value: Long, layout: ModelLayout): Long {

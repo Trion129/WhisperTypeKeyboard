@@ -70,12 +70,54 @@
     <string name="cursor_right">⟩</string>
     <string name="cursor_word_right">word ⟩</string>
 
+    <string name="status_loading_voice_model">Loading voice model… keep talking</string>
+    <string name="pref_haptic_level">Vibration strength: %1$s</string>
+    <string-array name="haptic_levels">
+        <item>Off (original vibration)</item>
+        <item>Light</item>
+        <item>Soft</item>
+        <item>Medium</item>
+        <item>Strong</item>
+        <item>Max</item>
+    </string-array>
+    <string name="status_dictation_copied">Dictation copied: you switched fields. Paste it where you want it.</string>
+    <string name="status_dictation_not_copied">Dictation not typed: you switched fields, and it couldn\'t be copied</string>
+    <string name="clip_label_dictation">Dictation</string>
+    <string name="pref_clipboard_history">Clipboard history</string>
+    <string-array name="clipboard_history_options">
+        <item>Off</item>
+        <item>Keep for a number of days</item>
+        <item>Keep until cleared</item>
+    </string-array>
+    <string name="pref_clipboard_days">Days to keep (1 to 365)</string>
+    <string name="btn_clear_clipboard">Clear clipboard history</string>
+    <string name="confirm_clear_clipboard">Delete the keyboard\'s clipboard history?</string>
+    <string name="cleared_clipboard">Clipboard history cleared</string>
+    <string name="pref_swipe_typing">Swipe typing (slide across the letters to type a word)</string>
+    <string name="pref_block_offensive">Block offensive words (unless you have typed them)</string>
+    <string name="settings_back">Back</string>
+    <string name="settings_typing">Typing</string>
+    <string name="settings_typing_summary">Capitals, punctuation, Enter key and vibration</string>
+    <string name="settings_voice">Voice typing</string>
+    <string name="settings_voice_summary">Speech model and dictation</string>
+    <string name="settings_privacy">Privacy</string>
+    <string name="settings_privacy_summary">Incognito, clipboard history, password manager suggestions and learned words</string>
+    <string name="settings_feedback">Feedback</string>
+    <string name="settings_speech_model">Speech model</string>
+    <string name="settings_own_model">Your own model</string>
+    <string name="settings_dictation">Dictation</string>
+    <string name="settings_version">WhisperType %1$s</string>
+    <string name="btn_clear_learned">Clear learned words</string>
+    <string name="confirm_clear_learned">Delete every word the keyboard has learned from your typing?</string>
+    <string name="cleared_learned">Learned words cleared</string>
+    <string name="pref_autofill">Password manager suggestions (e.g. Bitwarden)</string>
     <string name="cd_clipboard">Clipboard</string>
     <string name="cd_incognito">Incognito</string>
     <string name="cd_split">Split keyboard</string>
     <string name="cd_merge">Merge keyboard</string>
     <string name="cd_settings">Settings</string>
     <string name="cd_switch_keyboard">Switch keyboard</string>
+    <string name="cd_hide_keyboard">Hide keyboard</string>
     <string name="key_space">space</string>
     <string name="key_return">return</string>
     <string name="key_go">go</string>
@@ -88,9 +130,7 @@
     <string name="pref_theme_light">Light</string>
     <string name="pref_theme_dark">Dark</string>
     <string name="pref_split">Split keyboard on wide screens</string>
-    <string name="cd_hide_keyboard">Hide keyboard</string>
-    <string name="btn_clear_learned">Clear learned words</string>
-    <string name="confirm_clear_learned">Delete every word the keyboard has learned from your typing?</string>
-    <string name="cleared_learned">Learned words cleared</string>
-    <string name="pref_autofill">Password manager suggestions (e.g. Bitwarden)</string>
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_appearance_summary">Theme and split layout</string>
+    <string name="settings_layout">Layout</string>
 </resources>

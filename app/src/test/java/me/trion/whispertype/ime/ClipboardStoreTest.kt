@@ -74,6 +74,30 @@ class ClipboardStoreTest {
     }
 
     @Test
+    fun `expired items are dropped and deleted from the file`() {
+        val file = File(tempFolder.root, "expiring.json")
+        val store = ClipboardStore(file)
+        val hour = 3_600_000L
+        store.capture("old one-time code 123456", nowMs = 0L)
+        store.capture("recent note", nowMs = 2 * hour)
+        val fresh = store.snapshot(nowMs = 2 * hour + 1, maxAgeMs = hour)
+        assertEquals(listOf("recent note"), fresh.map { it.text })
+        // Expired text is gone from disk, not just hidden.
+        assertFalse(file.readText().contains("123456"))
+        // Without a limit nothing expires.
+        assertEquals(1, store.snapshot(nowMs = 100 * hour).size)
+    }
+
+    @Test
+    fun `capture with a limit purges expired items first`() {
+        val store = ClipboardStore(File(tempFolder.root, "purge.json"))
+        val hour = 3_600_000L
+        store.capture("first", nowMs = 0L)
+        store.capture("second", nowMs = 2 * hour, maxAgeMs = hour)
+        assertEquals(listOf("second"), store.snapshot().map { it.text })
+    }
+
+    @Test
     fun `braces and quotes in text do not wipe the history`() {
         val s = store()
         val texts = listOf(

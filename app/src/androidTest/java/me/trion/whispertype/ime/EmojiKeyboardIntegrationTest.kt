@@ -254,9 +254,9 @@ class EmojiKeyboardIntegrationTest {
     }
 
     private fun openEmojiSearch() {
-        clickDescription(
-            description = "key-emoji",
-            failureContext = "The keyboard bottom row did not expose the emoji key",
+        clickResource(
+            resourceName = "btn_emoji_strip",
+            failureContext = "The keyboard toolbar did not expose the emoji button",
         )
         clickResource(
             resourceName = "emoji_search_entry",

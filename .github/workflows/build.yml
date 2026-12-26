@@ -188,8 +188,19 @@ jobs:
           done
           test "$found" -eq 1
 
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
+      # Each APK is uploaded unzipped, so the run page offers it as a direct
+      # download that installs as is. An unzipped upload holds one file, and the
+      # file name becomes the artifact name.
+      - name: Upload arm64 APK
+        uses: actions/upload-artifact@v7
         with:
-          name: WhisperTypeKeyboard-release
-          path: app/build/outputs/apk/release/*.apk
+          path: app/build/outputs/apk/release/app-arm64-v8a-release.apk
+          archive: false
+          if-no-files-found: error
+
+      - name: Upload universal APK
+        uses: actions/upload-artifact@v7
+        with:
+          path: app/build/outputs/apk/release/app-universal-release.apk
+          archive: false
+          if-no-files-found: error

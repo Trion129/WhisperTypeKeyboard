@@ -31,7 +31,7 @@ object AutofillChips {
     private const val MIN_WIDTH_DP = 48
     private const val MAX_SUGGESTIONS = 6
 
-    /** Chip colors come from [context]'s resources, so they follow light/dark. */
+    /** [context] is the keyboard's themed context, so chips match light/dark. */
     @SuppressLint("RestrictedApi")
     fun request(context: Context): InlineSuggestionsRequest {
         val metrics = context.resources.displayMetrics
