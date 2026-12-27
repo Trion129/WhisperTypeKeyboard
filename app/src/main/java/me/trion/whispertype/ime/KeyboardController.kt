@@ -707,7 +707,10 @@ class KeyboardController(
         val ic = inputConnectionProvider() ?: return
         // The app may have changed or refused the space; never delete anything else.
         // The text before it is compared too: it can end in a space of its own.
-        val before = ic.getTextBeforeCursor(space.textAfter.length, 0)?.toString().orEmpty()
+        // Asking for styles reads from the app: the keyboard's own copy
+        // ([EditorTextTracker]) takes the space as typed.
+        val before = ic.getTextBeforeCursor(space.textAfter.length, InputConnection.GET_TEXT_WITH_STYLES)
+            ?.toString().orEmpty()
         if (before.isNotEmpty() && before != space.textAfter) return
         ic.beginBatchEdit()
         ic.deleteSurroundingText(space.typed.length, 0)
