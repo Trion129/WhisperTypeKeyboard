@@ -237,6 +237,7 @@ class KeyboardController(
     }
 
     fun onStartInput() {
+        keyboardHidden = false
         autoCapCancelled = false
         lastSwipeWord = null
         // A field can turn into a password field in place (restartInput): stop
@@ -256,16 +257,18 @@ class KeyboardController(
         incognitoGlyph.visibility = if (isPrivate()) View.VISIBLE else View.GONE
     }
 
-    fun onFinishInput() {
+    /** The keyboard was hidden; the field may still be the one in front. */
+    fun onFinishInputView() {
+        keyboardHidden = true
         // The field is going away: a swipe still decoding is dropped, not typed elsewhere.
         pendingSwipe = null
         dropSwipe()
         waitingSpace = null
         settleSpace()
         lastSwipeWord = null
-        // Leaving the field stops listening but keeps what was said. A recording
-        // is transcribed: typed if the user comes back to the same field,
-        // otherwise copied. Live dictation keeps the words already shown, and
+        // Hiding the keyboard stops listening but keeps what was said. A recording
+        // is transcribed: typed if the user is still in the field, copied if they
+        // left it (see onFinishInput). Live dictation keeps the words already shown, and
         // anything still being decoded is dropped so it can't land in another field.
         if (liveTextOwner != null) cancelCurrentRecording() else if (isListening) stopAndTranscribe()
         // Chips belong to the field that was just left.
@@ -280,6 +283,15 @@ class KeyboardController(
         closePanel()
         // Rebuilding recreates every key view; only do it when the next show needs a different layout.
         if (layoutChanged) rebuildKeys()
+    }
+
+    /**
+     * The field was left, not just the keyboard hidden: a dictation still being
+     * transcribed is copied, never typed, because another chat's message box can
+     * look the same as this field.
+     */
+    fun onFinishInput() {
+        dictationTarget.leave()
     }
 
     fun destroy() {
@@ -298,8 +310,11 @@ class KeyboardController(
         asr.release()
     }
 
-    /** The cursor moved; auto capitalization depends on the text before it. */
-    fun onSelectionChanged(selStart: Int, selEnd: Int) {
+    /**
+     * The cursor moved; auto capitalization depends on the text before it.
+     * [refreshLabels]: false while the text at the new cursor is still being read; [onTextLoaded] follows.
+     */
+    fun onSelectionChanged(selStart: Int, selEnd: Int, refreshLabels: Boolean = true) {
         if (lastSwipeWord != null) {
             if (swipeCursor == -1) {
                 // Waiting for the editor to report the cursor after the word. A swap
@@ -310,7 +325,13 @@ class KeyboardController(
                 lastSwipeWord = null
             }
         }
+        if (refreshLabels) refreshKeyLabels()
+    }
+
+    /** The text before the cursor was read: after a cursor move, or because it is not what the keys typed. */
+    fun onTextLoaded() {
         refreshKeyLabels()
+        refreshSuggestions()
     }
 
     fun onClipboardChanged() {
@@ -327,8 +348,11 @@ class KeyboardController(
         "${it.packageName}|${it.fieldId}|${it.fieldName}|${it.inputType}"
     }
 
-    /** The field a dictation was started in; null when none is running. */
-    private var dictationField: String? = null
+    /** The field the running dictation was started in. */
+    private val dictationTarget = DictationTarget()
+
+    /** The keyboard is not showing, so its field may close without a call to [onFinishInput]. */
+    private var keyboardHidden = false
 
     /** The dictation was started in a private field: its clip is marked sensitive. */
     private var dictationPrivate = false
@@ -338,8 +362,7 @@ class KeyboardController(
      * dictation started: its text must not be typed there.
      */
     private fun dictationFieldChanged(): Boolean {
-        val target = dictationField ?: return false
-        return currentFieldKey() != target
+        return dictationTarget.lost(currentFieldKey())
     }
 
     /**
@@ -576,6 +599,8 @@ class KeyboardController(
         if (mode != KeyboardLayout.Mode.LETTERS) return false
         if (shiftState != ShiftState.OFF) return true
         if (!prefs.sentenceCaps || autoCapCancelled) return false
+        // Only ordinary text gets capitals; do not read the others (a password is never copied).
+        if (fieldVariation() != FieldVariation.NORMAL) return false
         val before = inputConnectionProvider()?.getTextBeforeCursor(64, 0)?.toString() ?: ""
         return TypingRules.shouldSentenceCap(before, fieldVariation())
     }
@@ -1387,7 +1412,7 @@ class KeyboardController(
             return
         }
         isListening = true
-        dictationField = currentFieldKey()
+        dictationTarget.start(currentFieldKey())
         dictationPrivate = isPrivate()
         micButton?.isSelected = true
         setStatus(context.getString(R.string.status_listening), warning = false, showStatus = true)
@@ -1598,14 +1623,18 @@ class KeyboardController(
         var out = text.trim()
         if (out.isEmpty()) return true
         val ic = inputConnectionProvider()
-        if (ic == null || dictationFieldChanged()) {
-            dictationField = null
+        val readBefore = ic?.getTextBeforeCursor(64, 0)?.toString()
+        // A field that closed while the keyboard was hidden can leave a dead
+        // connection behind: it reads as null and silently drops typed text.
+        val closed = keyboardHidden && readBefore == null
+        if (ic == null || closed || dictationFieldChanged()) {
+            dictationTarget.clear()
             keepDictation(out)
             return false
         }
-        dictationField = null
+        dictationTarget.clear()
 
-        val textBefore = ic.getTextBeforeCursor(64, 0)?.toString().orEmpty()
+        val textBefore = readBefore.orEmpty()
         if (prefs.sentenceCaps) {
             out = TypingRules.matchDictationCase(out, textBefore, fieldVariation())
         }
