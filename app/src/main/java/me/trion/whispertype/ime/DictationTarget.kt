@@ -20,7 +20,7 @@ class DictationTarget {
         this.field = field
     }
 
-    /** The field was left or the keyboard was hidden. */
+    /** The field was left. Only hiding the keyboard does not count. */
     fun leave() {
         left = true
     }

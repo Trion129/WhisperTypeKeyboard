@@ -157,8 +157,14 @@ class WhisperKeyboardService : InputMethodService() {
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
-        controller?.onFinishInput()
+        controller?.onFinishInputView()
         super.onFinishInputView(finishingInput)
+    }
+
+    /** The field's session ended; unlike onFinishInputView, not called when the keyboard is only hidden. */
+    override fun onFinishInput() {
+        controller?.onFinishInput()
+        super.onFinishInput()
     }
 
     override fun onDestroy() {
