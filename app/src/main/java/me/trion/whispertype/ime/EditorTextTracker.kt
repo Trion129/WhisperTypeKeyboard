@@ -32,6 +32,13 @@ class EditorTextTracker(private val onTextLoaded: () -> Unit) {
     /** Off for password fields (never keep a copy of one) and raw views, which have no text to read. */
     private var enabled = false
 
+    /**
+     * The keyboard is not showing. Its field may close without a call to
+     * [onFinishInput], and only the app's own answer (none) tells: the copy
+     * would hide that, and a dictation typed there would be lost.
+     */
+    private var hidden = false
+
     fun onStartInput(info: EditorInfo?, raw: InputConnection?) {
         val inputType = info?.inputType ?: 0
         enabled = info != null && !TypingRules.isPasswordField(inputType) &&
@@ -52,9 +59,22 @@ class EditorTextTracker(private val onTextLoaded: () -> Unit) {
         attach(null)
     }
 
+    fun onKeyboardShown() {
+        hidden = false
+    }
+
+    fun onKeyboardHidden() {
+        hidden = true
+    }
+
     /** The connection to edit and read [raw] through. */
     fun connection(raw: InputConnection?): InputConnection? {
         if (raw == null || !enabled) return raw
+        if (hidden) {
+            // An edit made through [raw] is not applied to the copy.
+            text.forget()
+            return raw
+        }
         if (raw !== target) attach(raw)
         return tracked
     }

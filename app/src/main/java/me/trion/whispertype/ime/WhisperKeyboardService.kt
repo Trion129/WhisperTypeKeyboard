@@ -145,13 +145,9 @@ class WhisperKeyboardService : InputMethodService() {
         editorText.onStartInput(attribute, currentInputConnection)
     }
 
-    override fun onFinishInput() {
-        editorText.onFinishInput()
-        super.onFinishInput()
-    }
-
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        editorText.onKeyboardShown()
         capturePrimaryClip()
         controller?.onStartInput()
         controller?.onClipboardChanged()
@@ -174,8 +170,16 @@ class WhisperKeyboardService : InputMethodService() {
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
-        controller?.onFinishInput()
+        controller?.onFinishInputView()
+        editorText.onKeyboardHidden()
         super.onFinishInputView(finishingInput)
+    }
+
+    /** The field's session ended; unlike onFinishInputView, not called when the keyboard is only hidden. */
+    override fun onFinishInput() {
+        controller?.onFinishInput()
+        editorText.onFinishInput()
+        super.onFinishInput()
     }
 
     override fun onDestroy() {
