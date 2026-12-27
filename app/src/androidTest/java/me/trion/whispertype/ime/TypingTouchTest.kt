@@ -3,8 +3,16 @@ package me.trion.whispertype.ime
 import android.content.Context
 import android.graphics.Rect
 import android.os.SystemClock
+import android.text.InputFilter
+import android.text.InputType
 import android.view.InputDevice
+import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.inputmethod.BaseInputConnection
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import androidx.test.ext.junit.rules.ActivityScenarioRule
@@ -21,6 +29,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.Collections
 import kotlin.math.hypot
 
 /**
@@ -138,6 +147,93 @@ class TypingTouchTest {
         play(Finger(0, 700, key("space")))
         assertTyped("x i")
         play(Finger(0, 700, key("space")))
+    }
+
+    @Test
+    fun aLetterPressedBeforeASpaceOverSelectedTextLiftsComesAfterTheSpace() {
+        setText("x foo")
+        activityRule.scenario.onActivity { it.findViewById<EditText>(R.id.test_input).setSelection(2, 5) }
+        device.waitForIdle()
+        SystemClock.sleep(300)
+        play(Finger(0, 120, key("space")), Finger(70, 180, key("k")))
+        assertTyped("x  k")
+    }
+
+    @Test
+    fun holdingTheSpaceBarKeepsSelectedText() {
+        setText("x foo")
+        activityRule.scenario.onActivity { it.findViewById<EditText>(R.id.test_input).setSelection(2, 5) }
+        device.waitForIdle()
+        SystemClock.sleep(300)
+        play(Finger(0, 700, key("space")))
+        assertTyped("x foo")
+        play(Finger(0, 700, key("space")))
+        assertTyped("x foo")
+    }
+
+    @Test
+    fun aLetterAfterASwipeAndAHeldSpaceBarStartsANewWord() {
+        play(Finger(0, 480, key("h"), key("e"), key("l"), key("o")))
+        assertTyped("x hello")
+        play(Finger(0, 700, key("space")))
+        play(Finger(0, 700, key("space")))
+        play(Finger(0, 60, key("k")))
+        assertTyped("x hello k")
+    }
+
+    @Test
+    fun holdingTheSpaceBarKeepsTheAutomaticCapitalOff() {
+        setText("")
+        SystemClock.sleep(500)
+        val shift = Point(key("q").x, key("z").y)
+        play(Finger(0, 60, shift))
+        play(Finger(0, 700, key("space")))
+        play(Finger(0, 700, key("space")))
+        play(Finger(0, 60, key("k")))
+        assertTyped("k")
+    }
+
+    @Test
+    fun holdingTheSpaceBarKeepsAnEarlierSpaceWhenTheAppRefusesTheNewOne() {
+        activityRule.scenario.onActivity { activity ->
+            activity.findViewById<EditText>(R.id.test_input).filters = arrayOf(
+                InputFilter { source, start, end, dest, at, _ ->
+                    val second = source.substring(start, end) == " " && at > 0 && dest[at - 1] == ' '
+                    if (second) "" else null
+                },
+            )
+        }
+        play(Finger(0, 700, key("space")))
+        assertTyped("x ")
+        play(Finger(0, 700, key("space")))
+        assertTyped("x ")
+    }
+
+    @Test
+    fun holdingTheSpaceBarSendsNothingToAFieldThatTakesKeyPresses() {
+        val pressed = Collections.synchronizedList(ArrayList<Int>())
+        activityRule.scenario.onActivity { activity ->
+            val field = object : View(activity) {
+                override fun onCheckIsTextEditor() = true
+                override fun onCreateInputConnection(info: EditorInfo): InputConnection {
+                    info.inputType = InputType.TYPE_NULL
+                    return BaseInputConnection(this, false)
+                }
+                override fun onKeyDown(code: Int, event: KeyEvent): Boolean = pressed.add(code)
+            }
+            field.isFocusableInTouchMode = true
+            activity.addContentView(field, ViewGroup.LayoutParams(50, 50))
+            assertTrue(field.requestFocus())
+            val imm = activity.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+            field.post { imm.showSoftInput(field, 0) }
+        }
+        SystemClock.sleep(1500)
+        play(Finger(0, 60, key("o")))
+        play(Finger(0, 700, key("space")))
+        play(Finger(0, 700, key("space")))
+        play(Finger(0, 60, key("space")))
+        SystemClock.sleep(500)
+        assertEquals(listOf(KeyEvent.KEYCODE_O, KeyEvent.KEYCODE_SPACE), pressed.toList())
     }
 
     @Test
