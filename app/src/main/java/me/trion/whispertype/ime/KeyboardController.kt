@@ -292,8 +292,11 @@ class KeyboardController(
         asr.release()
     }
 
-    /** The cursor moved; auto capitalization depends on the text before it. */
-    fun onSelectionChanged(selStart: Int, selEnd: Int) {
+    /**
+     * The cursor moved; auto capitalization depends on the text before it.
+     * [refreshLabels]: false while the text at the new cursor is still being read; [onTextLoaded] follows.
+     */
+    fun onSelectionChanged(selStart: Int, selEnd: Int, refreshLabels: Boolean = true) {
         if (lastSwipeWord != null) {
             if (swipeCursor == -1) {
                 // Waiting for the editor to report the cursor after the word. A swap
@@ -304,7 +307,13 @@ class KeyboardController(
                 lastSwipeWord = null
             }
         }
+        if (refreshLabels) refreshKeyLabels()
+    }
+
+    /** The text before the cursor was read: after a cursor move, or because it is not what the keys typed. */
+    fun onTextLoaded() {
         refreshKeyLabels()
+        refreshSuggestions()
     }
 
     fun onClipboardChanged() {
@@ -572,6 +581,8 @@ class KeyboardController(
         if (mode != KeyboardLayout.Mode.LETTERS) return false
         if (shiftState != ShiftState.OFF) return true
         if (!prefs.sentenceCaps || autoCapCancelled) return false
+        // Only ordinary text gets capitals; do not read the others (a password is never copied).
+        if (fieldVariation() != FieldVariation.NORMAL) return false
         val before = inputConnectionProvider()?.getTextBeforeCursor(64, 0)?.toString() ?: ""
         return TypingRules.shouldSentenceCap(before, fieldVariation())
     }
