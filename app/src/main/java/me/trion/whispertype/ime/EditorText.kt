@@ -9,7 +9,7 @@ package me.trion.whispertype.ime
  * cursor ends up; a position no edit of ours explains means the user (or the
  * app) moved it, and the copy is dropped until the text is read again. An app
  * can also change or refuse text without moving the cursor, so the owner
- * re-reads it in the background after a pause ([loaded]).
+ * re-reads it in the background after a pause ([checked]).
  *
  * Main thread only. Pure Kotlin (no Android types) so it can be unit tested.
  */
@@ -32,6 +32,9 @@ class EditorText {
     /** An unfinished phrase (live dictation) is in the text; the next edit may replace it. */
     private var composing = false
 
+    /** The cursor moved and the owner put off its refresh until the text there is read ([checked]). */
+    private var refreshOwed = false
+
     /** Changes with every edit, so a read that an edit overtook can be told apart. */
     var version = 0
         private set
@@ -40,6 +43,7 @@ class EditorText {
     fun start(before: CharSequence?, requested: Int, start: Int, end: Int) {
         forget()
         composing = false
+        refreshOwed = false
         setSelection(start, end)
         if (before != null) store(before, requested)
     }
@@ -111,8 +115,13 @@ class EditorText {
         if (known) {
             val overlap = minOf(before.length, text.length)
             val same = before.takeLast(overlap).toString() == text.takeLast(overlap).toString() &&
-                (before.length >= text.length || before.length >= requested)
+                (before.length >= text.length || before.length >= requested) &&
+                // Nothing can be before the start of the field: more text means a refused delete.
+                !(atStart && before.length > text.length)
             if (same) {
+                // Our edits have landed. A position the app never reported (it may skip
+                // some) must not explain a later move by the user.
+                expected.clear()
                 store(before, requested)
                 return false
             }
@@ -123,8 +132,33 @@ class EditorText {
         return true
     }
 
+    /**
+     * The background read finished; [before] is null when the app did not answer.
+     * True if the owner has to refresh what it shows: the text differs from the
+     * copy, or the refresh was put off when the cursor moved. The latter counts
+     * even if another read filled the copy in the meantime.
+     */
+    fun checked(before: CharSequence?, requested: Int, readVersion: Int): Boolean {
+        // Overtaken by an edit or another move, which has its own check coming.
+        if (readVersion != version) return false
+        val changed = before != null && loaded(before, requested, readVersion)
+        val refresh = changed || refreshOwed
+        refreshOwed = false
+        return refresh
+    }
+
     /** The app reported its selection. False if our edits do not explain it: the text must be read again. */
     fun onSelection(start: Int, end: Int): Boolean {
+        val explained = explains(start, end)
+        if (!explained) {
+            forget()
+            setSelection(start, end)
+        }
+        refreshOwed = !explained
+        return explained
+    }
+
+    private fun explains(start: Int, end: Int): Boolean {
         if (selStart >= 0 && !composing) {
             // The latest match: apps may report only the end of a burst of edits.
             val i = if (start == end) expected.lastIndexOf(start) else -1
@@ -134,8 +168,6 @@ class EditorText {
             }
             if (expected.isEmpty() && start == selStart && end == selEnd) return true
         }
-        forget()
-        setSelection(start, end)
         return false
     }
 

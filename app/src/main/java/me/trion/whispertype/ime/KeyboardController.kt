@@ -280,8 +280,10 @@ class KeyboardController(
         asr.release()
     }
 
-    /** The cursor moved; auto capitalization depends on the text before it. */
-    /** [refreshLabels]: false while the text at the new cursor is still being read; [onTextLoaded] follows. */
+    /**
+     * The cursor moved; auto capitalization depends on the text before it.
+     * [refreshLabels]: false while the text at the new cursor is still being read; [onTextLoaded] follows.
+     */
     fun onSelectionChanged(selStart: Int, selEnd: Int, refreshLabels: Boolean = true) {
         if (lastSwipeWord != null) {
             if (swipeCursor == -1) {
@@ -296,7 +298,7 @@ class KeyboardController(
         if (refreshLabels) refreshKeyLabels()
     }
 
-    /** The text before the cursor turned out to be something else than what the keys typed. */
+    /** The text before the cursor was read: after a cursor move, or because it is not what the keys typed. */
     fun onTextLoaded() {
         refreshKeyLabels()
         refreshSuggestions()

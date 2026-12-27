@@ -140,4 +140,68 @@ class EditorTextTest {
         assertNull(t.before(4000))
         assertTrue(t.onSelection(5000, 5000))
     }
+
+    @Test
+    fun aTapIsNotTakenForAnEditTheAppNeverReported() {
+        // Swapping "form" for "from" leaves the cursor where it was, so the app reports nothing.
+        val t = opened("I go form")
+        t.deleteBefore(4)
+        t.commit("from")
+        assertFalse(t.checked("I go from", 256, t.version))
+        assertFalse("the user tapped before \"from\"", t.onSelection(5, 5))
+        assertNull(t.before(64))
+    }
+
+    @Test
+    fun aRefusedDeleteIsNoticedWhenNothingIsLeft() {
+        // The app puts the "@" back without moving the cursor.
+        val t = opened("@")
+        t.deleteBefore(1)
+        assertEquals("", t.before(64))
+        assertTrue(t.checked("@", 256, t.version))
+        assertEquals("@", t.before(64))
+        assertNull("the cursor is not trusted either", t.hasSelection())
+    }
+
+    @Test
+    fun aRefusedDeleteOfARepeatedLetterIsNoticed() {
+        val t = opened("aa")
+        t.deleteBefore(1)
+        assertTrue(t.checked("aa", 256, t.version))
+        assertEquals("aa", t.before(64))
+    }
+
+    @Test
+    fun moreTextBeforeAPartialCopyIsNotADifference() {
+        val t = opened("tail", start = 5000)
+        assertFalse(t.checked("long tail", 256, t.version))
+        assertEquals("long tail", t.before(9))
+    }
+
+    @Test
+    fun aMoveIsRefreshedEvenIfAnotherReadCameFirst() {
+        val t = opened("Hello world")
+        assertFalse(t.onSelection(5, 5))
+        t.loaded("Hello", 256, t.version) // a key needed the text before the check was done
+        assertTrue(t.checked("Hello", 256, t.version))
+        assertFalse("only once", t.checked("Hello", 256, t.version))
+    }
+
+    @Test
+    fun aMoveIsRefreshedEvenIfTheAppDoesNotAnswer() {
+        val t = opened("Hello world")
+        assertFalse(t.onSelection(5, 5))
+        assertTrue(t.checked(null, 256, t.version))
+        assertFalse("nothing is waiting", t.checked(null, 256, t.version))
+    }
+
+    @Test
+    fun anOvertakenCheckLeavesTheRefreshToTheNextOne() {
+        val t = opened("Hello world")
+        assertFalse(t.onSelection(5, 5))
+        val version = t.version
+        t.commit("s")
+        assertFalse(t.checked("Hello", 256, version))
+        assertTrue(t.checked("Hellos", 256, t.version))
+    }
 }

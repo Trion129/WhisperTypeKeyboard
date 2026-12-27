@@ -15,7 +15,8 @@ import java.util.concurrent.Executors
  * keyboard waits when the copy cannot answer; otherwise the text is checked on
  * a background thread once typing pauses.
  *
- * [onTextLoaded]: a background read found text the copy did not have.
+ * [onTextLoaded]: a background read found text the copy did not have, or ended
+ * the wait that [onSelectionChanged] announced.
  */
 class EditorTextTracker(private val onTextLoaded: () -> Unit) {
     private val text = EditorText()
@@ -58,7 +59,7 @@ class EditorTextTracker(private val onTextLoaded: () -> Unit) {
         return tracked
     }
 
-    /** False when the cursor went somewhere our edits do not explain; [onTextLoaded] follows once the text is read. */
+    /** False when the cursor went somewhere our edits do not explain; [onTextLoaded] follows once the read is done. */
     fun onSelectionChanged(start: Int, end: Int): Boolean {
         if (!enabled || text.onSelection(start, end)) return true
         checkAfter(0L)
@@ -91,9 +92,9 @@ class EditorTextTracker(private val onTextLoaded: () -> Unit) {
                 from.getTextBeforeCursor(READ_LENGTH, 0)?.toString()
             } catch (_: Exception) {
                 null
-            } ?: return@execute
+            }
             handler.post {
-                if (from === target && text.loaded(before, READ_LENGTH, version)) onTextLoaded()
+                if (from === target && text.checked(before, READ_LENGTH, version)) onTextLoaded()
             }
         }
     }
