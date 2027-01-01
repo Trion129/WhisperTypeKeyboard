@@ -16,6 +16,7 @@ object ModelCatalog {
     val entries: List<ModelSpec> by lazy {
         listOf(
         nemotronStreaming(),
+        tinyAsrEn(),
         whisper("tiny.en", "Whisper Tiny EN", 104, multilingual = false),
         whisper("base.en", "Whisper Base EN", 161, multilingual = false),
         whisper("small.en", "Whisper Small EN", 375, multilingual = false),
@@ -108,6 +109,35 @@ object ModelCatalog {
             license = "CC-BY-4.0",
             revision = "9077164e0d3dd1d5353743e89ceaa1d3a770838c",
         ),
+        )
+    }
+
+    const val TINY_ASR_EN_ID = "tiny-asr-en"
+
+    private fun tinyAsrEn(): ModelSpec {
+        val revision = "8f42fbdd60a15d4ed36df49b37322de204d4058f"
+        val base = "https://huggingface.co/csukuangfj/sherpa-onnx-tiny-asr-zipformer-en-int8/resolve/$revision"
+        return ModelSpec(
+            id = TINY_ASR_EN_ID,
+            title = "Telegram TinyASR English",
+            approxSizeMb = 69,
+            layout = ModelLayout.OfflineTransducer(
+                encoder = "encoder.int8.onnx",
+                decoder = "decoder.int8.onnx",
+                joiner = "joiner.int8.onnx",
+                tokens = "tokens.txt",
+            ),
+            languagePolicy = LanguagePolicy.Fixed(ENGLISH_LANGUAGE, "English"),
+            artifacts = listOf(
+                ModelArtifact("encoder.int8.onnx", "$base/encoder.int8.onnx", 63834398L, "9c82d8d9d8cf6fc7377df6254888208f66ffef330815109b9692cfe762f6be99"),
+                ModelArtifact("decoder.int8.onnx", "$base/decoder.int8.onnx", 2132870L, "38e6f0c5732a846c1063dd127b2357603693d92200f2fc1bc5a94097ae793ef4"),
+                ModelArtifact("joiner.int8.onnx", "$base/joiner.int8.onnx", 2693519L, "a06e5673e0348647afc8b6fdd3e892bdfa5522f6fc9e36f22dbb7c3b4ee56ce9"),
+                ModelArtifact("tokens.txt", "$base/tokens.txt", 43879L, "b3dccad9f3e6f492c76e189dd3d01086126e47ad5d41537ba2c12e6c73243630"),
+            ),
+            description = "Compact English Zipformer transducer from Telegram TinyASR. Requires sherpa-onnx with TinyASR support (newer than v2.0.4).",
+            sourceUrl = "https://huggingface.co/TelegramMessenger/TinyASR",
+            license = "GPL-3.0 (upstream main Apache-2.0)",
+            revision = revision,
         )
     }
 

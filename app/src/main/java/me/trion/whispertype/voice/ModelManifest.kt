@@ -24,7 +24,10 @@ object ModelManifest {
         val version = json.optInt("version", -1)
         require(version == VERSION) { "Unsupported model manifest version: $version" }
         val backend = json.requiredString("backend")
-        require(backend == "whisper" || backend == "nemo_ctc" || backend == "canary" || backend == "streaming_transducer") {
+        require(
+            backend == "whisper" || backend == "nemo_ctc" || backend == "canary" ||
+                backend == "streaming_transducer" || backend == "offline_transducer",
+        ) {
             "Unsupported model backend: $backend"
         }
         val files = json.optJSONObject("files")
@@ -33,7 +36,7 @@ object ModelManifest {
             "whisper" -> setOf("encoder", "decoder", "tokens")
             "nemo_ctc" -> setOf("model", "tokens")
             "canary" -> setOf("encoder", "decoder", "tokens")
-            "streaming_transducer" -> setOf("encoder", "decoder", "joiner", "tokens")
+            "streaming_transducer", "offline_transducer" -> setOf("encoder", "decoder", "joiner", "tokens")
             else -> throw IllegalArgumentException("Unsupported model backend: $backend")
         }
         require(files.keys().asSequence().toSet() == expectedRoles) {
@@ -50,6 +53,10 @@ object ModelManifest {
                 files.requiredString("encoder"), files.requiredString("decoder"), files.requiredString("tokens"),
             )
             "streaming_transducer" -> ModelLayout.StreamingTransducer(
+                files.requiredString("encoder"), files.requiredString("decoder"),
+                files.requiredString("joiner"), files.requiredString("tokens"),
+            )
+            "offline_transducer" -> ModelLayout.OfflineTransducer(
                 files.requiredString("encoder"), files.requiredString("decoder"),
                 files.requiredString("joiner"), files.requiredString("tokens"),
             )
@@ -74,6 +81,9 @@ object ModelManifest {
         }
         require(layout !is ModelLayout.NemoCtc || policy !is LanguagePolicy.Selectable) {
             "NeMo CTC models do not support forced language selection"
+        }
+        require(layout !is ModelLayout.OfflineTransducer || policy !is LanguagePolicy.Selectable) {
+            "Offline transducer models do not support forced language selection"
         }
         val artifactPaths = json.optJSONArray("artifacts").strings("artifacts")
         require(artifactPaths.isNotEmpty()) { "Model manifest artifacts are empty" }
@@ -113,6 +123,7 @@ object ModelManifest {
                 is ModelLayout.NemoCtc -> "nemo_ctc"
                 is ModelLayout.Canary -> "canary"
                 is ModelLayout.StreamingTransducer -> "streaming_transducer"
+                is ModelLayout.OfflineTransducer -> "offline_transducer"
             })
             .put("files", JSONObject().apply {
                 when (val layout = spec.layout) {
@@ -122,6 +133,8 @@ object ModelManifest {
                     is ModelLayout.Canary -> put("encoder", layout.encoder).put("decoder", layout.decoder)
                         .put("tokens", layout.tokens)
                     is ModelLayout.StreamingTransducer -> put("encoder", layout.encoder).put("decoder", layout.decoder)
+                        .put("joiner", layout.joiner).put("tokens", layout.tokens)
+                    is ModelLayout.OfflineTransducer -> put("encoder", layout.encoder).put("decoder", layout.decoder)
                         .put("joiner", layout.joiner).put("tokens", layout.tokens)
                 }
             })

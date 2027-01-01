@@ -433,6 +433,7 @@ class ModelDownloader(private val context: Context) {
                 is ModelLayout.NemoCtc -> if (listOf(layout.model, layout.tokens).any { it !in artifacts }) return "NeMo CTC role paths do not match artifacts"
                 is ModelLayout.Canary -> if (listOf(layout.encoder, layout.decoder, layout.tokens).any { it !in artifacts }) return "Canary role paths do not match artifacts"
                 is ModelLayout.StreamingTransducer -> if (layout.requiredPaths.any { it !in artifacts }) return "Streaming role paths do not match artifacts"
+                is ModelLayout.OfflineTransducer -> if (layout.requiredPaths.any { it !in artifacts }) return "Offline transducer role paths do not match artifacts"
             }
             return null
         }

@@ -78,3 +78,11 @@ LatinIME's dictionaries/en_US_wordlist.combined.gz (commit
   Copyright (C) The Android Open Source Project
   Licensed under the Apache License, Version 2.0
 plus a short list of texting words (scripts/dictionary_extra_en.txt).
+
+Telegram TinyASR English weights are downloaded on demand and not bundled:
+  https://huggingface.co/TelegramMessenger/TinyASR
+  Export commit 7a22af6ecb5b28aab96afb92be6b528b079a4d7d licensed under GPL-3.0
+  (upstream main subsequently updated to Apache License 2.0).
+  sherpa-onnx INT8 export, pinned revision
+  8f42fbdd60a15d4ed36df49b37322de204d4058f:
+  https://huggingface.co/csukuangfj/sherpa-onnx-tiny-asr-zipformer-en-int8
