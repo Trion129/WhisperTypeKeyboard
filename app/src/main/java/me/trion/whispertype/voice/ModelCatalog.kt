@@ -134,7 +134,7 @@ object ModelCatalog {
                 ModelArtifact("joiner.int8.onnx", "$base/joiner.int8.onnx", 2693519L, "a06e5673e0348647afc8b6fdd3e892bdfa5522f6fc9e36f22dbb7c3b4ee56ce9"),
                 ModelArtifact("tokens.txt", "$base/tokens.txt", 43879L, "b3dccad9f3e6f492c76e189dd3d01086126e47ad5d41537ba2c12e6c73243630"),
             ),
-            description = "Compact English Zipformer transducer from Telegram TinyASR. Requires sherpa-onnx with TinyASR support (newer than v2.0.4).",
+            description = "Compact, fast English model with casing and punctuation; the smallest English download.",
             sourceUrl = "https://huggingface.co/TelegramMessenger/TinyASR",
             license = "GPL-3.0 (upstream main Apache-2.0)",
             revision = revision,

@@ -119,6 +119,7 @@ class ModelDownloader(private val context: Context) {
         .build()
         const val MSG_IMPORT_READ = "Could not read the selected file"
         const val MSG_IMPORT_INVALID = "Invalid model package"
+        const val MSG_IMPORT_OFFLINE_TRANSDUCER = "Offline transducer packages cannot be imported"
         const val MSG_IMPORT_IO = "Not enough space or write failed"
         const val MSG_INSTALL_IO = "Not enough space or model install failed"
         const val MULTILINGUAL_METADATA_KEY = "is_multilingual"
@@ -269,6 +270,11 @@ class ModelDownloader(private val context: Context) {
                 val packageManifest = File(staging, ModelManifest.FILE_NAME)
                 val packageSpec = if (packageManifest.isFile) {
                     val parsed = ModelManifest.read(staging).spec
+                    // Icefall and NeMo exports have the same four files but need different sherpa
+                    // model types, and a wrong one exits the process instead of throwing.
+                    if (parsed.layout is ModelLayout.OfflineTransducer) {
+                        return Result.Error(MSG_IMPORT_OFFLINE_TRANSDUCER)
+                    }
                     parsed.copy(
                         id = ModelCatalog.IMPORT_ID,
                         artifacts = parsed.artifacts.map { it.copy(url = "") },
@@ -337,6 +343,8 @@ class ModelDownloader(private val context: Context) {
             val encoders = files.filter { it.name.endsWith("encoder.int8.onnx") || it.name.endsWith("encoder.onnx") }
             val decoders = files.filter { it.name.endsWith("decoder.int8.onnx") || it.name.endsWith("decoder.onnx") }
             val tokens = files.filter { it.name.endsWith("tokens.txt") }
+            // A joiner means a transducer; loading one as Whisper makes sherpa exit the process.
+            if (files.any { it.name.endsWith(".onnx") && it.name.contains("joiner", ignoreCase = true) }) return null
             if (encoders.size != 1 || decoders.size != 1 || tokens.size != 1) return null
             val encoder = relativePath(directory, encoders.single())
             val decoder = relativePath(directory, decoders.single())
@@ -427,13 +435,6 @@ class ModelDownloader(private val context: Context) {
             val required = spec.layout.requiredPaths
             if (required.distinct().size != required.size || required.any { it !in artifacts }) {
                 return "Model descriptor artifacts do not include every required role"
-            }
-            when (val layout = spec.layout) {
-                is ModelLayout.Whisper -> if (listOf(layout.encoder, layout.decoder, layout.tokens).any { it !in artifacts }) return "Whisper role paths do not match artifacts"
-                is ModelLayout.NemoCtc -> if (listOf(layout.model, layout.tokens).any { it !in artifacts }) return "NeMo CTC role paths do not match artifacts"
-                is ModelLayout.Canary -> if (listOf(layout.encoder, layout.decoder, layout.tokens).any { it !in artifacts }) return "Canary role paths do not match artifacts"
-                is ModelLayout.StreamingTransducer -> if (layout.requiredPaths.any { it !in artifacts }) return "Streaming role paths do not match artifacts"
-                is ModelLayout.OfflineTransducer -> if (layout.requiredPaths.any { it !in artifacts }) return "Offline transducer role paths do not match artifacts"
             }
             return null
         }

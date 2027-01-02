@@ -8,8 +8,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * CPU greedy decoder for sherpa-onnx offline transducer exports
- * (e.g. Telegram TinyASR Zipformer). Requires a sherpa-onnx runtime
- * build with TinyASR Zipformer support (upstream PR #4641, newer than v2.0.4).
+ * (e.g. Telegram TinyASR Zipformer).
  */
 class SherpaOfflineTransducerEngine(
     encoderPath: String,
@@ -59,6 +58,8 @@ class SherpaOfflineTransducerEngine(
                 tokens = tokensPath,
                 numThreads = numThreads,
                 provider = "cpu",
+                // Must be explicit: sherpa-onnx up to v2.0.4 does not know the "tiny_asr"
+                // type in the model metadata and exits the process when left to detect it.
                 modelType = "transducer",
             ),
             decodingMethod = "greedy_search",
