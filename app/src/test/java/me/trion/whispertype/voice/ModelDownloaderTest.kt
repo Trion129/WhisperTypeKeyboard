@@ -183,6 +183,35 @@ class ModelDownloaderTest {
     }
 
     @Test
+    fun `transducer packages are rejected because a wrong sherpa model type exits the process`() {
+        val files = arrayOf(
+            "encoder.int8.onnx" to "enc", "decoder.int8.onnx" to "dec",
+            "joiner.int8.onnx" to "join", "tokens.txt" to "tokens",
+        )
+        assertEquals(
+            ModelDownloader.Result.Error(ModelDownloader.MSG_IMPORT_INVALID),
+            ModelDownloader.installImportZip(zip(*files), models),
+        )
+
+        val manifest = """{"version":1,"title":"x","backend":"offline_transducer","files":{"encoder":"encoder.int8.onnx","decoder":"decoder.int8.onnx","joiner":"joiner.int8.onnx","tokens":"tokens.txt"},"artifacts":["encoder.int8.onnx","decoder.int8.onnx","joiner.int8.onnx","tokens.txt"],"language":{"mode":"fixed","code":"en","label":"English"}}"""
+        assertEquals(
+            ModelDownloader.Result.Error(ModelDownloader.MSG_IMPORT_OFFLINE_TRANSDUCER),
+            ModelDownloader.installImportZip(zip("model.json" to manifest, *files), models),
+        )
+        assertFalse(File(models, ModelCatalog.IMPORT_ID).exists())
+    }
+
+    @Test
+    fun `installed tiny asr catalog model resolves`() {
+        val spec = ModelCatalog.byId(ModelCatalog.TINY_ASR_EN_ID)!!
+        val dir = File(models, "downloaded-${spec.id}").apply { mkdirs() }
+        spec.layout.requiredPaths.forEach { File(dir, it).writeText(it) }
+        ModelManifest.write(dir, spec, "generation")
+
+        assertEquals(spec.layout, ModelDownloader.resolveModelIn(models, spec.id)?.spec?.layout)
+    }
+
+    @Test
     fun `manifestless whisper migration derives only metadata-supported language policy`() {
         val dir = File(models, ModelCatalog.IMPORT_ID).apply { mkdirs() }
         File(dir, "nested/encoder.onnx").apply { parentFile?.mkdirs(); writeText("onnx") }

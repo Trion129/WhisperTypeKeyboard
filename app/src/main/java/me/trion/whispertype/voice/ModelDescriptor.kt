@@ -40,6 +40,16 @@ sealed class ModelLayout {
     ) : ModelLayout() {
         override val requiredPaths: List<String> = listOf(encoder, decoder, joiner, tokens)
     }
+
+    /** Offline (non-streaming) transducer such as Telegram TinyASR Zipformer. */
+    data class OfflineTransducer(
+        val encoder: String,
+        val decoder: String,
+        val joiner: String,
+        val tokens: String,
+    ) : ModelLayout() {
+        override val requiredPaths: List<String> = listOf(encoder, decoder, joiner, tokens)
+    }
 }
 
 val ModelLayout.isStreaming: Boolean get() = this is ModelLayout.StreamingTransducer
@@ -101,6 +111,8 @@ fun defaultMaxSegmentMs(layout: ModelLayout): Long = when (layout) {
     is ModelLayout.Canary -> CANARY_MAX_SEGMENT_MS
     // Streaming models read the microphone continuously; segments only bound the batch fallback.
     is ModelLayout.StreamingTransducer -> MAX_SEGMENT_MS
+    // Offline Zipformer transducers run unpadded per segment; keep parts bounded for latency/RAM.
+    is ModelLayout.OfflineTransducer -> 30_000L
 }
 
 fun validateMaxSegmentMs(value: Long, layout: ModelLayout): Long {

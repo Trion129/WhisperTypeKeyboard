@@ -31,6 +31,13 @@ object AsrEngineFactory {
                 numThreads = numThreads,
                 language = language,
             )
+            is ModelLayout.OfflineTransducer -> SherpaOfflineTransducerEngine(
+                encoderPath = model.file(layout.encoder).absolutePath,
+                decoderPath = model.file(layout.decoder).absolutePath,
+                joinerPath = model.file(layout.joiner).absolutePath,
+                tokensPath = model.file(layout.tokens).absolutePath,
+                numThreads = numThreads,
+            )
         }
     }
 }

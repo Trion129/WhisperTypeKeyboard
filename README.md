@@ -16,7 +16,7 @@ all speech recognition runs on-device.
 | Emoji | Categorized Unicode picker with search, recents, and skin tones (`😀`) |
 | Clipboard | Last 20 text clips, captured while WhisperType is enabled, tap to paste, swipe or × to delete |
 | Voice | Offline via [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx); Silero VAD cuts at speech pauses while the microphone stays open and packs the speech into parts of about 24 s; dense scripts (Hindi, CJK, Arabic, ...) decode in the full Whisper window; elapsed-time indicator and manual stop; successful portions commit even if another segment fails |
-| Models | English/multilingual Whisper, Canary 180M Flash EN/ES/DE/FR, IndicConformer Hindi, Oriserve Swift Hindi2Hinglish, Parakeet CTC English; offline ZIP imports |
+| Models | English/multilingual Whisper, Canary 180M Flash EN/ES/DE/FR, IndicConformer Hindi, Oriserve Swift Hindi2Hinglish, Parakeet CTC English, Telegram TinyASR English; offline ZIP imports |
 | Privacy | No API keys — audio, clipboard, and learned words stay on the device |
 
 ## Setup
@@ -41,6 +41,7 @@ history.
 - **Oriserve Swift Hindi2Hinglish** (~161 MB): Hindi/Hinglish in **Romanized script**, not Devanagari. The adapter uses the Hindi language token.
 - **Canary 180M Flash** (~207 MB): EN/ES/DE/FR with casing and punctuation; language is selected, not auto-detected. The adapter sets the spoken and the written language to the selected one (transcription, never translation) and keeps parts under 30 s (NVIDIA: under 40 s).
 - **Parakeet TDT CTC 110M English** (~132 MB): the exported **NeMo CTC** graph, with English casing and punctuation. This is not a TDT/transducer adapter.
+- **Telegram TinyASR English** (~69 MB): offline Zipformer transducer with English casing and punctuation; the smallest English download.
 - **Whisper Small Multilingual** (~375 MB): auto-detect or a selected language, including Hindi in its native script.
 - **Whisper Tiny/Base/Small EN**: English only; Base EN remains the default.
 
@@ -77,14 +78,15 @@ are `sourceUrl`, `license`, and `revision`; `approxSizeMb` controls the size lab
 Whisper also supports `{"mode":"selectable","codes":["","hi"],"defaultCode":""}`;
 `""` means auto-detect. An automatic-only policy uses
 `{"mode":"automatic","label":"Auto-detect"}`. CTC cannot advertise selectable
-language forcing. Unsupported backends/versions and invalid packages are
+language forcing. Offline transducers (`offline_transducer`) are catalog-only and
+cannot be imported. Unsupported backends/versions and invalid packages are
 rejected without replacing the installed model.
 
 ### Adding model families
 
 `ModelSpec` declares typed layout, language policy, artifact paths/checksums, and
-provenance. `AsrEngineFactory` dispatches to `SherpaWhisperEngine` or
-`SherpaNemoCtcEngine`; dictation and Kotlin replay use the same factory.
+provenance. `AsrEngineFactory` dispatches to the matching
+`Sherpa*Engine`; dictation and Kotlin replay use the same factory.
 Another compatible model in these families needs a descriptor, not a new
 dictation path. A new family needs a real `AsrEngine`, typed layout, factory
 binding, and manifest support. Raw Hugging Face/PyTorch checkpoints are not
@@ -130,6 +132,7 @@ app/src/main/java/me/trion/whispertype/
 - [Oriserve Hindi2Hinglish Swift](https://huggingface.co/Oriserve/Whisper-Hindi2Hinglish-Swift) (Apache-2.0), using the pinned [sherpa export](https://huggingface.co/parismitaglobalsolutions/indicconformer-sherpa-onnx)
 - NVIDIA Parakeet CTC (CC-BY-4.0), sherpa export distributed through the pinned [VocaHQ mirror](https://huggingface.co/VocaHQ/sherpa-onnx-nemo-parakeet-tdt-ctc-110m-en-int8)
 - NVIDIA Canary 180M Flash (CC-BY-4.0), pinned [sherpa export](https://huggingface.co/csukuangfj/sherpa-onnx-nemo-canary-180m-flash-en-es-de-fr-int8)
+- [Telegram TinyASR](https://huggingface.co/TelegramMessenger/TinyASR) (GPL-3.0 at the exported revision, Apache-2.0 upstream since), pinned [sherpa export](https://huggingface.co/csukuangfj/sherpa-onnx-tiny-asr-zipformer-en-int8)
 
 ## F-Droid
 

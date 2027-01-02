@@ -87,6 +87,22 @@ class ModelCatalogTest {
     }
 
     @Test
+    fun `tiny asr english entry is the second option and leaves base en default`() {
+        assertEquals("base.en", ModelCatalog.DEFAULT_ID)
+        assertEquals(ModelCatalog.TINY_ASR_EN_ID, ModelCatalog.entries[1].id)
+        val spec = requireNotNull(ModelCatalog.byId(ModelCatalog.TINY_ASR_EN_ID))
+        assertEquals("Telegram TinyASR English", spec.title)
+        assertEquals(
+            ModelLayout.OfflineTransducer("encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt"),
+            spec.layout,
+        )
+        assertEquals(LanguagePolicy.Fixed("en", "English"), spec.languagePolicy)
+        assertEquals(69, spec.approxSizeMb)
+        assertEquals("8f42fbdd60a15d4ed36df49b37322de204d4058f", spec.revision)
+        assertEquals(spec.layout.requiredPaths.toSet(), spec.artifacts.map { it.path }.toSet())
+    }
+
+    @Test
     fun `every catalog artifact is pinned to a commit and checksummed`() {
         for (spec in ModelCatalog.entries) {
             assertTrue(spec.id, spec.revision.isNotBlank())

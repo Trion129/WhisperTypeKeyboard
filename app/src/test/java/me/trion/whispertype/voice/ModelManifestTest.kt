@@ -101,6 +101,36 @@ class ModelManifestTest {
     }
 
     @Test
+    fun `offline transducer manifest round trips and rejects selectable language policy`() {
+        val dir = temp.newFolder("offline-transducer")
+        val spec = ModelSpec(
+            id = ModelCatalog.TINY_ASR_EN_ID,
+            title = "Telegram TinyASR English",
+            approxSizeMb = 69,
+            layout = ModelLayout.OfflineTransducer("encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt"),
+            languagePolicy = LanguagePolicy.Fixed("en", "English"),
+            artifacts = listOf(
+                ModelArtifact("encoder.int8.onnx", ""),
+                ModelArtifact("decoder.int8.onnx", ""),
+                ModelArtifact("joiner.int8.onnx", ""),
+                ModelArtifact("tokens.txt", ""),
+            ),
+        )
+
+        ModelManifest.write(dir, spec, "generation-tiny-asr")
+        val json = JSONObject(File(dir, ModelManifest.FILE_NAME).readText())
+
+        assertEquals("offline_transducer", json.getString("backend"))
+        assertEquals("joiner.int8.onnx", json.getJSONObject("files").getString("joiner"))
+        assertEquals(spec, ModelManifest.read(dir).spec)
+
+        File(dir, ModelManifest.FILE_NAME).writeText(
+            """{"version":1,"backend":"offline_transducer","files":{"encoder":"e.onnx","decoder":"d.onnx","joiner":"j.onnx","tokens":"tokens.txt"},"artifacts":["e.onnx","d.onnx","j.onnx","tokens.txt"],"title":"x","language":{"mode":"selectable","codes":["en"],"defaultCode":"en"}}""",
+        )
+        assertThrows(IllegalArgumentException::class.java) { ModelManifest.read(dir) }
+    }
+
+    @Test
     fun `canary manifest round trips with a selectable language policy`() {
         val dir = temp.newFolder("canary")
         val spec = ModelSpec(

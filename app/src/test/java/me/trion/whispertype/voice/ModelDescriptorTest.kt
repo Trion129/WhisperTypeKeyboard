@@ -10,6 +10,7 @@ class ModelDescriptorTest {
         assertEquals(28_000L, defaultMaxSegmentMs(ModelLayout.Whisper("e", "d", "t")))
         assertEquals(45_000L, defaultMaxSegmentMs(ModelLayout.NemoCtc("m", "t")))
         assertEquals(30_000L, defaultMaxSegmentMs(ModelLayout.Canary("e", "d", "t")))
+        assertEquals(30_000L, defaultMaxSegmentMs(ModelLayout.OfflineTransducer("e", "d", "j", "t")))
         assertEquals(39_000L, validateMaxSegmentMs(39_000L, ModelLayout.Canary("e", "d", "t")))
         assertEquals(60_000L, validateMaxSegmentMs(60_000L, ModelLayout.NemoCtc("m", "t")))
         assertThrows(IllegalArgumentException::class.java) {
@@ -18,6 +19,19 @@ class ModelDescriptorTest {
         assertThrows(IllegalArgumentException::class.java) {
             validateMaxSegmentMs(40_000L, ModelLayout.Canary("e", "d", "t"))
         }
+    }
+
+    @Test
+    fun `offline transducer config sets greedy search and all model roles`() {
+        val config = SherpaOfflineTransducerEngine.recognizerConfig("e", "d", "j", "t", numThreads = 2)
+        assertEquals("greedy_search", config.decodingMethod)
+        assertEquals("transducer", config.modelConfig.modelType)
+        assertEquals("e", config.modelConfig.transducer.encoder)
+        assertEquals("d", config.modelConfig.transducer.decoder)
+        assertEquals("j", config.modelConfig.transducer.joiner)
+        assertEquals("t", config.modelConfig.tokens)
+        assertEquals(2, config.modelConfig.numThreads)
+        assertEquals("cpu", config.modelConfig.provider)
     }
 
     @Test
